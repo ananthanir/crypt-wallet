@@ -5,14 +5,19 @@ import tailwindcss from '@tailwindcss/vite';
 
 const root = import.meta.dirname;
 
-// MV3 extension build. The background service worker must land at a fixed path
-// (dist/background.js) because manifest.json references it by name.
+/**
+ * Extension pages + background service worker (ES modules).
+ * Content scripts can't be ES modules; they are built separately by scripts/build.mjs.
+ * The background must land at dist/background.js because manifest.json names it.
+ * dist/ is cleaned by scripts/build.mjs, not here, so watch rebuilds don't delete the
+ * separately built content scripts.
+ */
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   base: './',
   build: {
     outDir: 'dist',
-    emptyOutDir: true,
+    emptyOutDir: false,
     target: 'chrome116',
     sourcemap: mode === 'development' ? 'inline' : false,
     minify: mode !== 'development',
@@ -21,6 +26,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       input: {
         popup: resolve(root, 'popup.html'),
+        approval: resolve(root, 'approval.html'),
         background: resolve(root, 'src/background/index.ts'),
       },
       output: {

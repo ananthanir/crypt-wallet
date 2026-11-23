@@ -67,3 +67,8 @@ body {
 #root {
   height: 100%;
 }
+/* The approval window is a resizable popup window, not the fixed-size action popup. */
+body.approval {
+  width: auto;
+  height: 100vh;
+}

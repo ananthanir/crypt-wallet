@@ -1,0 +1,69 @@
+/**
+ * Content script bridge (ISOLATED world). Relays page requests to the background and
+ * background events to the page. Does no wallet logic of its own.
+ */
+import {
+  CONTENT_TO_PAGE,
+  EVENT_CHANNEL,
+  PAGE_TO_CONTENT,
+  PROVIDER_CHANNEL,
+  RpcErrors,
+  type EventMessage,
+  type PageRequestMessage,
+  type PageResponseMessage,
+  type ProviderMessage,
+  type RpcResponse,
+} from '../shared/provider-protocol';
+
+export interface BridgeDeps {
+  win: Window;
+  /** Send a request to the background and get its response. */
+  sendToBackground: (msg: ProviderMessage) => Promise<RpcResponse | undefined>;
+  /** Subscribe to events pushed by the background. */
+  onBackgroundEvent: (handler: (msg: EventMessage) => void) => void;
+}
+
+const MAX_METHOD_LENGTH = 100;
+
+export function startBridge({ win, sendToBackground, onBackgroundEvent }: BridgeDeps): void {
+  const toPage = (msg: PageResponseMessage) => win.postMessage(msg, win.location.origin);
+
+  win.addEventListener('message', (e: MessageEvent) => {
+    if (e.source !== win) return;
+    const msg = e.data as PageRequestMessage | undefined;
+    if (!msg || msg.target !== PAGE_TO_CONTENT) return;
+    const { id, request } = msg;
+    if (typeof id !== 'number' || !request || typeof request.method !== 'string') return;
+
+    const reply = (response: RpcResponse) => toPage({ target: CONTENT_TO_PAGE, id, response });
+
+    if (request.method.length > MAX_METHOD_LENGTH) {
+      reply({ error: RpcErrors.invalidParams('Method name too long') });
+      return;
+    }
+    let params: unknown;
+    try {
+      // Drop anything non-JSON (functions, DOM nodes, getters) before it leaves the page.
+      params =
+        request.params === undefined ? undefined : JSON.parse(JSON.stringify(request.params));
+    } catch {
+      reply({ error: RpcErrors.invalidParams('params must be JSON-serializable') });
+      return;
+    }
+
+    sendToBackground({
+      channel: PROVIDER_CHANNEL,
+      request: { method: request.method, params },
+    }).then(
+      (res) => reply(res ?? { error: RpcErrors.disconnected() }),
+      () => reply({ error: RpcErrors.disconnected() }),
+    );
+  });
+
+  onBackgroundEvent((msg) => {
+    if (msg?.channel !== EVENT_CHANNEL) return;
+    // Never relay one site's account info to a different site that now occupies this tab.
+    if (msg.origin !== win.location.origin) return;
+    toPage({ target: CONTENT_TO_PAGE, event: msg.event, data: msg.data });
+  });
+}

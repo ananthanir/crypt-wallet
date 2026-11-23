@@ -15,15 +15,31 @@ import type {
   UiResponse,
   WalletState,
 } from '../shared/messages';
+import { PROVIDER_CHANNEL, type ProviderMessage } from '../shared/provider-protocol';
 import { getActivityFor } from './activity';
+import { installApprovalWindowTracking, nextApproval, settleApproval } from './approvals';
+import { notifyAccountsChanged, notifyChainChanged, trackTab } from './events';
+import { listSites, revokeSite } from './permissions';
+import { handleProviderRequest, isAllowedOrigin } from './provider';
 import { confirmSend, discardPrepared, prepareSend, SendError } from './send';
-import { getKeyring, installAutoLock, lock, requireKeyring, setUnlocked, touch } from './session';
+import {
+  getKeyring,
+  installAutoLock,
+  lock,
+  onLockStateChange,
+  requireKeyring,
+  setUnlocked,
+  touch,
+} from './session';
 import { getPrefs, getStoredVault, sameAddress, setStoredVault, updatePrefs } from './store';
 import { addCustomToken, getBalances, lookupToken, removeCustomToken } from './tokens';
 
 // Session storage must never be readable from content scripts (they run inside web pages).
 void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 installAutoLock();
+installApprovalWindowTracking();
+// Locked wallets expose no accounts (EIP-1193 accountsChanged → []), unlocking restores them.
+onLockStateChange(() => void notifyAccountsChanged());
 
 async function hasVault(): Promise<boolean> {
   const stored = await getStoredVault();
@@ -100,12 +116,15 @@ const handlers: Handlers = {
       throw new Error('Unknown account');
     }
     await updatePrefs({ selectedAddress: address });
+    await notifyAccountsChanged();
     return walletState();
   },
 
   'network:select': async ({ chainId }) => {
     assertKnownChain(chainId);
+    const { chainId: before } = await getPrefs();
     await updatePrefs({ chainId });
+    if (before !== chainId) await notifyChainChanged(chainId);
     return walletState();
   },
 
@@ -127,6 +146,7 @@ const handlers: Handlers = {
       if (!next.showTestnets && current.testnet) next.chainId = NETWORKS[0]!.chainId;
     }
     await updatePrefs(next);
+    if (next.chainId !== undefined) await notifyChainChanged(next.chainId);
     await touch();
     return walletState();
   },
@@ -167,6 +187,35 @@ const handlers: Handlers = {
     assertKnownChain(chainId);
     return getActivityFor(chainId, address);
   },
+
+  'approval:next': async () => nextApproval(),
+
+  'approval:resolve': async ({ id, approved, accounts }) => {
+    if (!approved) {
+      settleApproval(id, false);
+      return null;
+    }
+    const view = nextApproval();
+    if (view?.id === id && view.type === 'connect') {
+      // The user picked accounts in the UI; accept only accounts that are really ours.
+      const own = await ownAddresses();
+      const picked = (accounts ?? []).filter((a) => own.some((o) => sameAddress(o, a)));
+      if (picked.length === 0) throw new Error('Select at least one account');
+      settleApproval(id, true, { accounts: picked });
+    } else {
+      settleApproval(id, true);
+    }
+    return null;
+  },
+
+  'approval:ping': async () => null,
+
+  'sites:list': () => listSites(),
+
+  'sites:revoke': async ({ origin }) => {
+    if (await revokeSite(origin)) await notifyAccountsChanged(origin);
+    return null;
+  },
 };
 
 /** Errors safe to show to the user verbatim. Anything else gets a generic message. */
@@ -199,4 +248,18 @@ chrome.runtime.onMessage.addListener((msg: UiRequest, sender, sendResponse) => {
     },
   );
   return true; // async response
+});
+
+// Dapp requests relayed by our content script. The origin comes from Chrome, not the page.
+chrome.runtime.onMessage.addListener((msg: ProviderMessage, sender, sendResponse) => {
+  if (msg?.channel !== PROVIDER_CHANNEL) return false;
+  const fromOurContentScript =
+    sender.id === chrome.runtime.id && sender.tab?.id !== undefined && sender.frameId === 0;
+  const origin = sender.origin;
+  if (!fromOurContentScript || !isAllowedOrigin(origin)) return false;
+  if (!msg.request || typeof msg.request.method !== 'string') return false;
+
+  void trackTab(sender.tab!.id!, origin);
+  void handleProviderRequest(origin, msg.request).then(sendResponse);
+  return true;
 });

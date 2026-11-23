@@ -14,6 +14,13 @@ const AUTOLOCK_ALARM = 'autolock';
 let keyring: Keyring | null = null;
 let restoring: Promise<Keyring | null> | null = null;
 
+const lockListeners: (() => void)[] = [];
+/** Called after every unlock and lock (including auto-lock), e.g. to notify dapps. */
+export function onLockStateChange(listener: () => void): void {
+  lockListeners.push(listener);
+}
+const emitLockChange = () => lockListeners.forEach((l) => l());
+
 async function restore(): Promise<Keyring | null> {
   const [sessionKey, vault] = await Promise.all([getSessionKey(), getStoredVault()]);
   if (!sessionKey || vault === undefined) return null;
@@ -50,6 +57,7 @@ export async function setUnlocked(k: Keyring): Promise<void> {
   keyring = k;
   await setSessionKey(k.exportSessionKey());
   await touch();
+  emitLockChange();
 }
 
 export async function lock(): Promise<void> {
@@ -57,6 +65,7 @@ export async function lock(): Promise<void> {
   keyring = null;
   await clearSessionKey();
   await chrome.alarms.clear(AUTOLOCK_ALARM);
+  emitLockChange();
 }
 
 /** Reset the idle auto-lock timer. Called on every UI request while unlocked. */

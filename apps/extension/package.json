@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build --watch --mode development",
+    "dev": "node scripts/build.mjs --watch --dev",
     "dev:ui": "vite --port 5199 --strictPort --open /dev.html",
-    "build": "vite build",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

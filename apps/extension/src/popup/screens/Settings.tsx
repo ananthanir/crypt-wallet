@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Banner, Button, Field, Input, Screen } from '../ui';
-import { useAction, useWallet } from '../wallet';
+import { useAction, useLoader, useWallet } from '../wallet';
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const { state, run } = useWallet();
@@ -64,8 +64,50 @@ export function Settings({ onBack }: { onBack: () => void }) {
         Show test networks
       </label>
 
+      <ConnectedSites />
+
       <RevealPhrase />
     </Screen>
+  );
+}
+
+function ConnectedSites() {
+  const { run } = useWallet();
+  const sites = useLoader(() => run('sites:list', null), 'sites');
+  const { error, act } = useAction();
+  return (
+    <section className="flex flex-col gap-1">
+      <h2 className="text-sm font-medium">Connected sites</h2>
+      {sites.data?.length === 0 && <p className="text-xs text-muted">No sites connected.</p>}
+      <ul className="flex flex-col">
+        {sites.data?.map((s) => (
+          <li
+            key={s.origin}
+            className="flex items-center gap-2 border-b border-border py-1.5 text-sm last:border-0"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{new URL(s.origin).host}</span>
+              <span className="text-xs text-muted">
+                {s.accounts.length} account{s.accounts.length === 1 ? '' : 's'}
+              </span>
+            </span>
+            <Button
+              variant="secondary"
+              className="h-7 text-xs"
+              onClick={() =>
+                void act(async () => {
+                  await run('sites:revoke', { origin: s.origin });
+                  await sites.reload();
+                })
+              }
+            >
+              Disconnect
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {(error ?? sites.error) && <Banner tone="danger">{error ?? sites.error}</Banner>}
+    </section>
   );
 }
 

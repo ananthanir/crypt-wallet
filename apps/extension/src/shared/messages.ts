@@ -103,6 +103,17 @@ export interface TxRecord {
   createdAt: number;
 }
 
+export interface SitePermission {
+  origin: string;
+  accounts: Address[];
+  connectedAt: number;
+}
+
+/** A dapp request waiting for the user in the approval window. */
+export type ApprovalView =
+  | { id: string; type: 'connect'; origin: string }
+  | { id: string; type: 'switchChain'; origin: string; chainId: number; fromChainId: number };
+
 export interface Api {
   'state:get': { params: null; result: WalletState };
   'onboarding:generate': { params: { words: 12 | 24 }; result: { mnemonic: string } };
@@ -126,6 +137,15 @@ export interface Api {
   'tx:confirm': { params: { id: string }; result: { hash: Hex } };
   'tx:discard': { params: { id: string }; result: null };
   'activity:get': { params: { chainId: number; address: Address }; result: TxRecord[] };
+  'approval:next': { params: null; result: ApprovalView | null };
+  'approval:resolve': {
+    params: { id: string; approved: boolean; accounts?: Address[] };
+    result: null;
+  };
+  /** Sent periodically by the open approval window to keep the service worker alive. */
+  'approval:ping': { params: null; result: null };
+  'sites:list': { params: null; result: SitePermission[] };
+  'sites:revoke': { params: { origin: string }; result: null };
 }
 
 export type Method = keyof Api;
