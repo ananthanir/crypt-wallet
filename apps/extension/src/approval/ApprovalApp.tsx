@@ -10,6 +10,8 @@ import { call, type ApprovalView, type WalletState } from '../shared/messages';
 import { Unlock } from '../popup/screens/Unlock';
 import { Banner, Button, Screen } from '../popup/ui';
 import { useAction } from '../popup/wallet';
+import { SignMessageScreen, SignTypedDataScreen, TransactionScreen } from './SignScreens';
+import { SiteHeader } from './SiteHeader';
 
 const PING_MS = 20_000;
 
@@ -57,38 +59,21 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
     await load();
   };
 
-  return view.type === 'connect' ? (
-    <Connect key={view.id} view={view} state={state} settle={settle} />
-  ) : (
-    <SwitchChain key={view.id} view={view} settle={settle} />
-  );
+  switch (view.type) {
+    case 'connect':
+      return <Connect key={view.id} view={view} state={state} settle={settle} />;
+    case 'switchChain':
+      return <SwitchChain key={view.id} view={view} settle={settle} />;
+    case 'transaction':
+      return <TransactionScreen key={view.id} view={view} settle={settle} />;
+    case 'signMessage':
+      return <SignMessageScreen key={view.id} view={view} settle={settle} />;
+    case 'signTypedData':
+      return <SignTypedDataScreen key={view.id} view={view} settle={settle} />;
+  }
 }
 
 type Settle = (approved: boolean, accounts?: Address[]) => Promise<void>;
-
-/** Show exactly which site is asking. Punycode is shown as-is so look-alike domains stand out. */
-function SiteHeader({ origin }: { origin: string }) {
-  const url = new URL(origin);
-  const insecure = url.protocol !== 'https:' && url.hostname !== 'localhost';
-  const idn = url.hostname.split('.').some((label) => label.startsWith('xn--'));
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="rounded-md border border-border bg-surface p-3 text-center">
-        <p className="break-all text-base font-semibold">{url.host}</p>
-        <p className="break-all text-xs text-muted">{origin}</p>
-      </div>
-      {insecure && (
-        <Banner tone="warning">This site does not use a secure (https) connection.</Banner>
-      )}
-      {idn && (
-        <Banner tone="warning">
-          This address uses international characters (xn--). Check it is not a look-alike of a site
-          you know.
-        </Banner>
-      )}
-    </div>
-  );
-}
 
 function Connect({
   view,

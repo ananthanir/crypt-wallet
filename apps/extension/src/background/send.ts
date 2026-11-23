@@ -195,6 +195,44 @@ function prunePending(): void {
   for (const [id, p] of pending) if (p.expiresAt < now) pending.delete(id);
 }
 
+/**
+ * Sign locally and broadcast exactly these fields (decimal-string amounts). Used by the
+ * popup's Send flow and by approved dapp transactions. `to: null` deploys a contract.
+ */
+export async function signAndSend(tx: {
+  chainId: number;
+  from: Address;
+  to: Address | null;
+  value: string;
+  data: Hex | null;
+  gas: string;
+  maxFeePerGas: string;
+  maxPriorityFeePerGas: string;
+}): Promise<Hex> {
+  const keyring = await requireKeyring();
+  const net = getNetwork(tx.chainId);
+  const account = keyring.getSigner(tx.from);
+  const wallet = createWalletClient({
+    account,
+    chain: net.chain,
+    transport: transport(tx.chainId),
+  });
+  try {
+    return await wallet.sendTransaction({
+      to: tx.to,
+      value: BigInt(tx.value),
+      data: tx.data ?? undefined,
+      gas: BigInt(tx.gas),
+      maxFeePerGas: BigInt(tx.maxFeePerGas),
+      maxPriorityFeePerGas: BigInt(tx.maxPriorityFeePerGas),
+    });
+  } catch (e) {
+    throw new SendError(`Sending failed: ${shortError(e)}`);
+  }
+}
+
+export { shortError };
+
 export function discardPrepared(id: string): void {
   pending.delete(id);
 }
@@ -205,24 +243,16 @@ export async function confirmSend(id: string): Promise<{ hash: Hex }> {
   if (!p || p.expiresAt < Date.now()) {
     throw new SendError('This review expired. Please review the transaction again.');
   }
-  const keyring = await requireKeyring();
-  const net = getNetwork(p.chainId);
-  const account = keyring.getSigner(p.from);
-  const wallet = createWalletClient({ account, chain: net.chain, transport: transport(p.chainId) });
-
-  let hash: Hex;
-  try {
-    hash = await wallet.sendTransaction({
-      to: p.tx.to,
-      value: BigInt(p.tx.value),
-      data: p.tx.data ?? undefined,
-      gas: BigInt(p.tx.gas),
-      maxFeePerGas: BigInt(p.tx.maxFeePerGas),
-      maxPriorityFeePerGas: BigInt(p.tx.maxPriorityFeePerGas),
-    });
-  } catch (e) {
-    throw new SendError(`Sending failed: ${shortError(e)}`);
-  }
+  const hash = await signAndSend({
+    chainId: p.chainId,
+    from: p.from,
+    to: p.tx.to,
+    value: p.tx.value,
+    data: p.tx.data,
+    gas: p.tx.gas,
+    maxFeePerGas: p.tx.maxFeePerGas,
+    maxPriorityFeePerGas: p.tx.maxPriorityFeePerGas,
+  });
 
   await addActivity({
     hash,

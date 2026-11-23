@@ -14,10 +14,13 @@ import {
 } from '../inpage/provider';
 import type { EventMessage, RpcResponse } from '../shared/provider-protocol';
 import { StrictMode, useEffect, useState } from 'react';
+import { encodeFunctionData, erc20Abi, maxUint256, toHex } from 'viem';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from '../popup/App';
 import { ApprovalApp } from '../approval/ApprovalApp';
 import '../popup/styles.css';
+import { call } from '../shared/messages';
+import { grantSite } from '../background/permissions';
 
 void DAPP_TAB_ID;
 
@@ -111,6 +114,48 @@ function Dapp() {
     }
   };
 
+  // Test fixtures (public Anvil account #0 is the connected account in the harness).
+  const ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+  const BOB = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+  const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+  const V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
+  const approve = (spender: string) =>
+    encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [spender as `0x${string}`, maxUint256],
+    });
+  const siwe = (domain: string) =>
+    toHex(
+      `${domain} wants you to sign in with your Ethereum account:\n${ME}\n\nSign in.\n\nURI: https://${domain}\nVersion: 1\nChain ID: 1\nNonce: 12345678\nIssued At: 2026-11-24T00:00:00Z`,
+    );
+  const permit = {
+    types: {
+      EIP712Domain: [
+        { name: 'name', type: 'string' },
+        { name: 'version', type: 'string' },
+        { name: 'chainId', type: 'uint256' },
+        { name: 'verifyingContract', type: 'address' },
+      ],
+      Permit: [
+        { name: 'owner', type: 'address' },
+        { name: 'spender', type: 'address' },
+        { name: 'value', type: 'uint256' },
+        { name: 'nonce', type: 'uint256' },
+        { name: 'deadline', type: 'uint256' },
+      ],
+    },
+    primaryType: 'Permit',
+    domain: { name: 'USD Coin', version: '2', chainId: 1, verifyingContract: USDC },
+    message: {
+      owner: ME,
+      spender: BOB,
+      value: maxUint256.toString(),
+      nonce: 0,
+      deadline: 1893456000,
+    },
+  };
+
   const buttons: [string, () => Promise<void>][] = [
     ['eth_requestAccounts', req('eth_requestAccounts')],
     ['eth_accounts', req('eth_accounts')],
@@ -121,9 +166,21 @@ function Dapp() {
     ['wallet_getPermissions', req('wallet_getPermissions')],
     ['wallet_revokePermissions', req('wallet_revokePermissions', [{ eth_accounts: {} }])],
     [
-      'personal_sign',
-      req('personal_sign', ['0x68656c6c6f', '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266']),
+      'tx: approve USDC → Uniswap (unlimited)',
+      req('eth_sendTransaction', [{ from: ME, to: USDC, data: approve(V2_ROUTER) }]),
     ],
+    [
+      'tx: approve USDC → personal account',
+      req('eth_sendTransaction', [{ from: ME, to: USDC, data: approve(BOB) }]),
+    ],
+    [
+      'tx: send 0.01 ETH',
+      req('eth_sendTransaction', [{ from: ME, to: BOB, value: '0x2386f26fc10000' }]),
+    ],
+    ['personal_sign "hello"', req('personal_sign', [toHex('hello'), ME])],
+    ['personal_sign SIWE (wrong domain)', req('personal_sign', [siwe('app.uniswap.org'), ME])],
+    ['signTypedData_v4 permit', req('eth_signTypedData_v4', [ME, JSON.stringify(permit)])],
+    ['eth_sign (disabled)', req('eth_sign', [ME, `0x${'ab'.repeat(32)}`])],
     ['eth_subscribe (unsupported)', req('eth_subscribe', ['newHeads'])],
   ];
 
@@ -168,6 +225,16 @@ function Dapp() {
       </section>
     </div>
   );
+}
+
+// `?setup=1`: import the PUBLIC Anvil test wallet and connect this page, to skip clicking
+// through onboarding after every reload. Dev harness only; never ship this.
+if (new URLSearchParams(location.search).has('setup')) {
+  await call('onboarding:create', {
+    mnemonic: 'test test test test test test test test test test test junk',
+    password: 'devtest-pass-123',
+  });
+  await grantSite(location.origin, ['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266']);
 }
 
 createRoot(document.getElementById('dapp')!).render(

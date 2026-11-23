@@ -3,11 +3,9 @@
  * Closing the window rejects everything still waiting (EIP-1193 code 4001).
  */
 import type { Address } from 'viem';
-import type { ApprovalView } from '../shared/messages';
+import type { ApprovalInput, ApprovalView } from '../shared/messages';
 
-export type ApprovalInput =
-  | { type: 'connect'; origin: string }
-  | { type: 'switchChain'; origin: string; chainId: number; fromChainId: number };
+export type { ApprovalInput };
 
 export interface ApprovalResult {
   accounts?: Address[];
@@ -70,7 +68,7 @@ export function hasPending(predicate: (v: ApprovalView) => boolean): boolean {
 
 export function requestApproval(input: ApprovalInput): Promise<ApprovalResult> {
   return new Promise((resolve, reject) => {
-    queue.push({ view: { ...input, id: crypto.randomUUID() }, resolve, reject });
+    queue.push({ view: { ...input, id: crypto.randomUUID() } as ApprovalView, resolve, reject });
     opening ??= openWindow().finally(() => {
       opening = null;
     });

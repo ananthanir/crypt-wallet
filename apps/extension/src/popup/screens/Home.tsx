@@ -228,12 +228,19 @@ function ActivityRow({ r }: { r: TxRecord }) {
   return (
     <li className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-sm">
       <span className="flex min-w-0 flex-col">
-        <span>
-          Sent {formatAmount(BigInt(r.amount), r.asset.decimals)} {r.asset.symbol}
+        <span className="line-clamp-2" title={r.summary}>
+          {r.summary ??
+            `Sent ${formatAmount(BigInt(r.amount), r.asset.decimals)} ${r.asset.symbol}`}
         </span>
         <span className="truncate text-xs text-muted">
-          to <span className="font-mono">{shortAddress(r.recipient)}</span> ·{' '}
-          {new Date(r.createdAt).toLocaleString()}
+          {r.origin ? (
+            <>via {new URL(r.origin).host}</>
+          ) : (
+            <>
+              to <span className="font-mono">{shortAddress(r.recipient)}</span>
+            </>
+          )}{' '}
+          · {new Date(r.createdAt).toLocaleString()}
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end text-xs">

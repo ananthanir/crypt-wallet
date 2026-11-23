@@ -4,26 +4,15 @@
  */
 import { getNetwork, NETWORKS } from '@ananth-wallet/networks';
 import { hexToNumber, isHex, numberToHex, type Address } from 'viem';
-import {
-  RpcErrors,
-  type RpcErrorShape,
-  type RpcRequest,
-  type RpcResponse,
-} from '../shared/provider-protocol';
+import { RpcErrors, type RpcRequest, type RpcResponse } from '../shared/provider-protocol';
 import { ApprovalRejected, hasPending, requestApproval } from './approvals';
+import { personalSign, sendTransaction, signTypedData } from './dapp-sign';
 import { notifyAccountsChanged, notifyChainChanged } from './events';
 import { accountsForOrigin, getSite, grantSite, revokeSite } from './permissions';
+import { fail, paramsArray, RpcFailure } from './rpc-errors';
 import { publicClient } from './rpc';
+import { SendError } from './send';
 import { getPrefs, getStoredVault, updatePrefs } from './store';
-
-class RpcFailure extends Error {
-  constructor(readonly shape: RpcErrorShape) {
-    super(shape.message);
-  }
-}
-const fail = (shape: RpcErrorShape): never => {
-  throw new RpcFailure(shape);
-};
 
 /** Read-only methods forwarded to the active network's RPC as-is. No permission needed. */
 const PASSTHROUGH = new Set([
@@ -51,23 +40,6 @@ const PASSTHROUGH = new Set([
   'net_listening',
   'web3_clientVersion',
 ]);
-
-/** Signing methods arrive in step 4 (decoded approval screens). */
-const SIGNING = new Set([
-  'eth_sendTransaction',
-  'eth_signTransaction',
-  'eth_sign',
-  'personal_sign',
-  'eth_signTypedData',
-  'eth_signTypedData_v3',
-  'eth_signTypedData_v4',
-]);
-
-function paramsArray(params: unknown): unknown[] {
-  if (params === undefined) return [];
-  if (!Array.isArray(params)) fail(RpcErrors.invalidParams('params must be an array'));
-  return params as unknown[];
-}
 
 function parseChainIdParam(params: unknown): number {
   const [arg] = paramsArray(params);
@@ -155,11 +127,24 @@ async function dispatch(origin: string, { method, params }: RpcRequest): Promise
       if (NETWORKS.some((n) => n.chainId === chainId)) return switchChain(origin, chainId);
       return fail({ code: 4200, message: 'Adding custom networks is not supported yet' });
     }
-  }
 
-  if (SIGNING.has(method)) {
-    if ((await accountsForOrigin(origin)).length === 0) fail(RpcErrors.unauthorized());
-    fail(RpcErrors.unsupported(method));
+    case 'eth_sendTransaction':
+      return sendTransaction(origin, params);
+    case 'personal_sign':
+      return personalSign(origin, params);
+    case 'eth_signTypedData_v4':
+    case 'eth_signTypedData_v3':
+      return signTypedData(origin, params);
+    case 'eth_sign':
+      // Signs a raw 32-byte hash: impossible to show the user what they approve. Disabled.
+      return fail({
+        code: 4200,
+        message:
+          'eth_sign is disabled in ananth-wallet because it signs data that cannot be shown to you. Use personal_sign or eth_signTypedData_v4.',
+      });
+    case 'eth_signTransaction':
+    case 'eth_signTypedData':
+      return fail(RpcErrors.unsupported(method));
   }
 
   if (PASSTHROUGH.has(method)) {
@@ -193,6 +178,7 @@ export async function handleProviderRequest(
   } catch (e) {
     if (e instanceof RpcFailure) return { error: e.shape };
     if (e instanceof ApprovalRejected) return { error: RpcErrors.userRejected() };
+    if (e instanceof SendError) return { error: RpcErrors.internal(e.message) };
     console.error('provider', request.method, e);
     return { error: RpcErrors.internal() };
   }

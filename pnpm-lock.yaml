@@ -41,6 +41,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@ananth-wallet/decoder':
+        specifier: workspace:*
+        version: link:../../packages/decoder
       '@ananth-wallet/networks':
         specifier: workspace:*
         version: link:../../packages/networks
@@ -81,6 +84,12 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)
+
+  packages/decoder:
+    dependencies:
+      viem:
+        specifier: ^2.58.4
+        version: 2.58.4(typescript@6.0.3)(zod@4.6.7)
 
   packages/networks:
     dependencies:

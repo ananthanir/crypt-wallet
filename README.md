@@ -27,9 +27,15 @@ $env:LIVE='1'; pnpm test networks.live          # check every built-in RPC and t
 `dev:ui` serves two dev-only pages, neither part of the extension build. Both stand in for the `chrome.*` APIs in memory, so storage resets on every page reload.
 
 - `/dev.html`: the popup and background together, to click through the wallet UI.
-- `/dapp.html`: a test dapp wired through the real inpage provider, content bridge, background and approval window. Use it to try connect, network switch, events and errors.
+- `/dapp.html`: a test dapp wired through the real inpage provider, content bridge, background and approval window. Use it to try connect, network switch, decoded transactions, message and typed-data signing, events and errors. Add `?setup=1` (`/dapp.html?setup=1`) to import the public Anvil test wallet and connect automatically.
 
-To try a real dapp, load the built extension in Chrome and open e.g. https://remix.ethereum.org. Under "Environment", pick the injected provider and choose ananth-wallet. Signing and sending transactions from dapps arrives in step 4.
+To try a real dapp, load the built extension in Chrome and open e.g. https://remix.ethereum.org. Under "Environment", pick the injected provider and choose ananth-wallet.
+
+More live checks (opt-in, hit real RPCs and Sourcify):
+
+```powershell
+$env:LIVE='1'; pnpm test contracts.live
+```
 
 Load in Chrome: open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and choose `apps/extension/dist`. After a rebuild, click the reload icon on the extension card.
 

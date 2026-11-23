@@ -6,6 +6,12 @@
  * - The UI never receives private keys or the vault key. The only secret it ever sees is the
  *   recovery phrase, during onboarding and after re-entering the password to reveal it.
  */
+import type {
+  DecodedParam,
+  DecodeResult,
+  SiweMessage,
+  Warning as DecoderWarning,
+} from '@ananth-wallet/decoder';
 import type { Address, Hex } from 'viem';
 import type { Token } from '@ananth-wallet/networks';
 
@@ -59,10 +65,7 @@ export interface SendInput {
   max: boolean;
 }
 
-export interface Warning {
-  level: 'info' | 'warning';
-  message: string;
-}
+export type Warning = DecoderWarning;
 
 /** Exactly what will be signed, plus display fields. Shown on the review screen. */
 export interface PreparedTx {
@@ -101,6 +104,10 @@ export interface TxRecord {
   amount: string;
   status: TxStatus;
   createdAt: number;
+  /** Plain-language summary for dapp transactions (e.g. "Swap 1 ETH for at least 3,000 USDC"). */
+  summary?: string;
+  /** Site that requested it, for dapp transactions. */
+  origin?: string;
 }
 
 export interface SitePermission {
@@ -109,10 +116,64 @@ export interface SitePermission {
   connectedAt: number;
 }
 
+/** A dapp transaction exactly as it will be signed, plus its decoded explanation. */
+export interface TxApproval {
+  chainId: number;
+  from: Address;
+  to: Address | null;
+  value: string;
+  data: Hex | null;
+  gas: string;
+  maxFeePerGas: string;
+  maxPriorityFeePerGas: string;
+  /** gas * maxFeePerGas (+ L1 data fee), native base units */
+  maxFee: string;
+  l1Fee: string | null;
+  summary: string;
+  warnings: Warning[];
+  decoded: DecodeResult;
+  /** Address → human label (your accounts, known contracts, tokens). */
+  labels: Record<string, string>;
+}
+
 /** A dapp request waiting for the user in the approval window. */
 export type ApprovalView =
   | { id: string; type: 'connect'; origin: string }
-  | { id: string; type: 'switchChain'; origin: string; chainId: number; fromChainId: number };
+  | { id: string; type: 'switchChain'; origin: string; chainId: number; fromChainId: number }
+  | { id: string; type: 'transaction'; origin: string; tx: TxApproval }
+  | {
+      id: string;
+      type: 'signMessage';
+      origin: string;
+      from: Address;
+      chainId: number;
+      text: string | null;
+      raw: Hex;
+      summary: string;
+      warnings: Warning[];
+      siwe: SiweMessage | null;
+      labels: Record<string, string>;
+    }
+  | {
+      id: string;
+      type: 'signTypedData';
+      origin: string;
+      from: Address;
+      chainId: number;
+      primaryType: string;
+      domain: Record<string, string>;
+      fields: DecodedParam[];
+      summary: string;
+      warnings: Warning[];
+      labels: Record<string, string>;
+    };
+
+/** An approval request before the background assigns its id. */
+export type ApprovalInput = ApprovalView extends infer V
+  ? V extends { id: string }
+    ? Omit<V, 'id'>
+    : never
+  : never;
 
 export interface Api {
   'state:get': { params: null; result: WalletState };

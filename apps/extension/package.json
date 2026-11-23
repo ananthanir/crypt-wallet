@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@ananth-wallet/decoder": "workspace:*",
     "@ananth-wallet/networks": "workspace:*",
     "@ananth-wallet/vault": "workspace:*",
     "react": "^19.3.1",
