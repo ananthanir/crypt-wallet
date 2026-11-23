@@ -3,6 +3,7 @@
  * the page's origin as reported by Chrome (never as claimed by the page).
  */
 import { getNetwork, NETWORKS } from '@ananth-wallet/networks';
+import { lookupKnownChain } from '@ananth-wallet/networks/known-chains';
 import { hexToNumber, isHex, numberToHex, type Address } from 'viem';
 import { RpcErrors, type RpcRequest, type RpcResponse } from '../shared/provider-protocol';
 import { ApprovalRejected, hasPending, requestApproval } from './approvals';
@@ -86,8 +87,17 @@ async function connect(origin: string, alwaysPrompt: boolean): Promise<Address[]
 async function switchChain(origin: string, chainId: number): Promise<null> {
   const { chainId: current } = await getPrefs();
   if (chainId === current) return null;
-  if (!NETWORKS.some((n) => n.chainId === chainId))
-    fail(RpcErrors.unrecognizedChain(numberToHex(chainId)));
+  if (!NETWORKS.some((n) => n.chainId === chainId)) {
+    const known = lookupKnownChain(chainId);
+    fail({
+      ...RpcErrors.unrecognizedChain(numberToHex(chainId)),
+      ...(known
+        ? {
+            message: `Unrecognized chain ID ${numberToHex(chainId)} (${known.name}): not added to ananth-wallet`,
+          }
+        : {}),
+    });
+  }
   if (hasPending((v) => v.type === 'switchChain' && v.origin === origin)) fail(RpcErrors.pending());
   await requestApproval({ type: 'switchChain', origin, chainId, fromChainId: current });
   await updatePrefs({ chainId });

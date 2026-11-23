@@ -3,6 +3,7 @@
 //   2. content scripts inpage.js and content.js as self-contained classic scripts (IIFE),
 //      because Chrome does not load content scripts as ES modules.
 // Usage: node scripts/build.mjs [--watch] [--dev]
+import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { build } from 'vite';
@@ -13,6 +14,13 @@ const mode = process.argv.includes('--dev') ? 'development' : 'production';
 const dev = mode === 'development';
 
 await rm(resolve(root, 'dist'), { recursive: true, force: true });
+
+if (!existsSync(resolve(root, 'public', 'data', 'selectors.bin.gz'))) {
+  console.warn(
+    '\n⚠  public/data/selectors.bin.gz is missing: the wallet will only decode its built-in\n' +
+      '   signature set. Run `pnpm data:selectors` at the repo root to build the full database.\n',
+  );
+}
 
 await build({
   root,

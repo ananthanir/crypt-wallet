@@ -8,6 +8,7 @@ import {
   type Resolver,
   type TokenInfo,
 } from '@ananth-wallet/decoder';
+import { listedToken } from '@ananth-wallet/networks/listed-tokens';
 import { erc20Abi, getAddress, parseAbi, type Address } from 'viem';
 import { publicClient } from './rpc';
 import { cleanLabel, tokensFor } from './tokens';
@@ -25,6 +26,9 @@ const ERC1155_ID = '0xd9b67a26';
 async function readToken(chainId: number, address: Address): Promise<TokenInfo | null> {
   const listed = (await tokensFor(chainId)).find((t) => t.address === address);
   if (listed) return { kind: 'erc20', symbol: listed.symbol, decimals: listed.decimals };
+  // Offline snapshot (ethereum-lists/tokens): saves an RPC round-trip for common tokens.
+  const snapshot = listedToken(chainId, address);
+  if (snapshot) return { kind: 'erc20', symbol: snapshot.symbol, decimals: snapshot.decimals };
 
   const client = publicClient(chainId);
   const [decimals, symbol, is721, is1155, name] = await client.multicall({

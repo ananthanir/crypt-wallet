@@ -27,6 +27,7 @@ import { RpcErrors } from '../shared/provider-protocol';
 import { requestApproval } from './approvals';
 import { getSite } from './permissions';
 import { labelAll, makeResolver } from './resolve';
+import { ensureSelectorDb } from './selector-db';
 import { fail, paramsArray } from './rpc-errors';
 import { publicClient } from './rpc';
 import { shortError, signAndSend } from './send';
@@ -164,6 +165,7 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   }
 
   const resolver = makeResolver(chainId, await ownAccounts(origin));
+  if (data) await ensureSelectorDb();
   const decoded = decodeTransaction({ chainId, to, data });
   const { summary, warnings } = await describeTransaction(
     decoded,

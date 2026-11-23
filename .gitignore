@@ -7,3 +7,6 @@ coverage/
 .env.*
 # raw downloaded datasets (generated bundles in data/ are committed)
 data/raw/
+# generated offline selector database (pnpm data:selectors; ~11 MB)
+apps/extension/public/data/selectors.bin.gz
+apps/extension/public/data/selectors.meta.json

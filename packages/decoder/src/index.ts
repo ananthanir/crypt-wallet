@@ -29,6 +29,7 @@ export {
   PERMIT2_ADDRESS,
   type KnownContract,
 } from './contracts';
-export { lookupSelector, selectorCount } from './signatures';
+export { hasSelectorDb, lookupSelector, selectorCount, setSelectorDb } from './signatures';
+export { encodeSelectorDb, loadSelectorDb, parseSelectorDb, type SelectorDb } from './selector-db';
 export { collectAddresses } from './values';
 export { formatAmount, formatTimestamp, isContractCode, shortAddress } from './format';

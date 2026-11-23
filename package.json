@@ -11,15 +11,21 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "data:selectors": "node scripts/data/build-selectors.mjs",
+    "data:chains": "node scripts/data/build-chains.mjs",
+    "data:tokens": "node scripts/data/build-tokens.mjs",
+    "data:all": "pnpm data:chains && pnpm data:tokens && pnpm data:selectors"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@noble/hashes": "^2.4.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "hyparquet": "^1.33.1",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0",

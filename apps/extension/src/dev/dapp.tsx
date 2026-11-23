@@ -14,7 +14,7 @@ import {
 } from '../inpage/provider';
 import type { EventMessage, RpcResponse } from '../shared/provider-protocol';
 import { StrictMode, useEffect, useState } from 'react';
-import { encodeFunctionData, erc20Abi, maxUint256, toHex } from 'viem';
+import { encodeFunctionData, erc20Abi, maxUint256, parseAbi, toHex } from 'viem';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from '../popup/App';
 import { ApprovalApp } from '../approval/ApprovalApp';
@@ -176,6 +176,22 @@ function Dapp() {
     [
       'tx: send 0.01 ETH',
       req('eth_sendTransaction', [{ from: ME, to: BOB, value: '0x2386f26fc10000' }]),
+    ],
+    [
+      'tx: Aave supply (selector DB)',
+      req('eth_sendTransaction', [
+        {
+          from: ME,
+          to: '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2', // Aave v3 Pool (mainnet), not in bundled ABIs
+          data: encodeFunctionData({
+            abi: parseAbi([
+              'function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)',
+            ]),
+            args: [USDC, 1_000_000n, ME, 0],
+          }),
+          gas: '0x40000', // the test account has no USDC, so estimation would revert
+        },
+      ]),
     ],
     ['personal_sign "hello"', req('personal_sign', [toHex('hello'), ME])],
     ['personal_sign SIWE (wrong domain)', req('personal_sign', [siwe('app.uniswap.org'), ME])],

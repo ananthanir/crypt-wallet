@@ -7,7 +7,33 @@ A calm, MetaMask-style EVM wallet for Chrome (Manifest V3) that shows transactio
 ```
 apps/extension/    Chrome extension (Vite + React + Tailwind)
 packages/vault/    BIP-39 / BIP-44 keys, scrypt + AES-256-GCM encrypted vault, in-memory keyring
+packages/networks/ built-in networks, RPCs, default tokens, chain and token snapshots
+packages/decoder/  offline calldata / typed-data / message decoding and risk warnings
+scripts/data/      builds the offline datasets
 ```
+
+## Offline data
+
+The wallet decodes transactions without network lookups. Its datasets are built by scripts
+that download public sources. Sources and licenses are in [data/LICENSES.md](data/LICENSES.md).
+
+| Command               | Output                                                              | Time                            |
+| --------------------- | ------------------------------------------------------------------- | ------------------------------- |
+| `pnpm data:chains`    | `packages/networks/src/data/chains.json` (committed)                | seconds                         |
+| `pnpm data:tokens`    | `packages/networks/src/data/tokens.json` (committed)                | seconds                         |
+| `pnpm data:selectors` | `apps/extension/public/data/selectors.bin.gz` (git-ignored, ~11 MB) | ~10 min first run, ~1 min after |
+
+`data:selectors` reads about 2.6 GB of Sourcify's parquet export with range requests (only the
+columns it needs) and caches the usage counts in `data/raw/` (git-ignored), so later runs only
+redo the fast second phase. Options:
+
+- `--min-count=N`: keep functions used by at least N verified contracts. The default is 10, which gives 724k selectors, 11 MB gzipped and about 25 MB in memory. 5 gives 1.3M selectors and 21 MB; 2 gives 2.7M and 43 MB.
+- `--max-per-selector=N`: the default is 3.
+- `--refresh`: rebuild the usage cache.
+- `--limit=N`: a trial run on the first N files.
+
+The file is not committed. On a fresh clone, run `pnpm data:selectors` before `pnpm build`.
+Without it the build warns, and the wallet decodes only its small built-in signature set.
 
 ## Develop
 
