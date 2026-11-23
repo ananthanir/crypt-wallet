@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+# raw downloaded datasets (generated bundles in data/ are committed)
+data/raw/

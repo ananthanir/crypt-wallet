@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Motion policy: near zero. Only short fades for state changes.
+ * Use `transition-colors duration-fast` or `transition-opacity duration-fast`; nothing else.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --color-bg: #ffffff;
+  --color-surface: #f6f7f9;
+  --color-border: #e3e6ea;
+  --color-fg: #14171a;
+  --color-muted: #5f6b7a;
+  --color-accent: #2f5bea;
+  --color-danger: #c62828;
+  --color-warning: #a15c00;
+  --color-ok: #1b7f4b;
+
+  --transition-duration-fast: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #121417;
+    --color-surface: #1b1e23;
+    --color-border: #2c3138;
+    --color-fg: #e8eaed;
+    --color-muted: #9aa4b2;
+    --color-accent: #7c9cff;
+    --color-danger: #ff6b6b;
+    --color-warning: #f0b45a;
+    --color-ok: #4cc38a;
+  }
+}
+
+/* Respect the OS setting, and the in-app "Animations: off" setting (data-motion="off"). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:root[data-motion='off'] *,
+:root[data-motion='off'] ::before,
+:root[data-motion='off'] ::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+/* Fixed popup size. */
+body {
+  width: 360px;
+  height: 600px;
+}
