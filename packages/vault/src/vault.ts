@@ -2,7 +2,9 @@ import {
   assertSafeScryptParams,
   decrypt,
   deriveKey,
+  deriveKeyBytes,
   encrypt,
+  importAesKey,
   newScryptParams,
   type Ciphertext,
   type ScryptParams,
@@ -116,18 +118,34 @@ export interface OpenedVault {
   data: VaultData;
   key: CryptoKey;
   kdf: ScryptParams;
+  /** Raw vault key. Kept only so the background can survive service-worker restarts. */
+  rawKey: Uint8Array;
+}
+
+/**
+ * Decrypt with raw key bytes (e.g. restored from chrome.storage.session).
+ * Takes ownership of `rawKey`: it is wiped if opening fails.
+ */
+export async function openVaultWithKey(stored: unknown, rawKey: Uint8Array): Promise<OpenedVault> {
+  try {
+    const vault = parseVault(stored);
+    const key = await importAesKey(rawKey);
+    const pt = await decrypt(key, vault.ciphertext, headerAad(vault));
+    try {
+      return { data: parseVaultData(pt), key, kdf: vault.kdf, rawKey };
+    } finally {
+      wipe(pt);
+    }
+  } catch (e) {
+    wipe(rawKey);
+    throw e;
+  }
 }
 
 /** Derive the key from the password and decrypt. Throws InvalidPasswordError on a wrong password. */
 export async function openVault(stored: unknown, password: string): Promise<OpenedVault> {
   const vault = parseVault(stored);
-  const key = await deriveKey(password, vault.kdf);
-  const pt = await decrypt(key, vault.ciphertext, headerAad(vault));
-  try {
-    return { data: parseVaultData(pt), key, kdf: vault.kdf };
-  } finally {
-    wipe(pt);
-  }
+  return openVaultWithKey(vault, await deriveKeyBytes(password, vault.kdf));
 }
 
 /** Create a brand-new encrypted vault from a mnemonic. */
@@ -139,9 +157,10 @@ export async function createVault(
   assertPasswordPolicy(password);
   const data: VaultData = { version: 1, mnemonic: assertValidMnemonic(mnemonic), accountCount: 1 };
   const kdf = newScryptParams(cost);
-  const key = await deriveKey(password, kdf);
+  const rawKey = await deriveKeyBytes(password, kdf);
+  const key = await importAesKey(rawKey);
   const vault = await sealVault(key, kdf, data);
-  return { vault, data, key, kdf };
+  return { vault, data, key, kdf, rawKey };
 }
 
 /** Re-encrypt under a new password with a fresh salt. */

@@ -1,0 +1,73 @@
+/**
+ * Keyring lifecycle: unlock, lock, restore after service-worker restart, auto-lock.
+ *
+ * MV3 service workers are stopped after ~30 s idle, which drops in-memory state. To avoid
+ * asking for the password every time, the vault key is kept in chrome.storage.session
+ * (memory-only, cleared when the browser closes, not readable by content scripts) and the
+ * keyring is rebuilt from it on demand. Locking clears it.
+ */
+import { InvalidPasswordError, Keyring, KeyringLockedError } from '@ananth-wallet/vault';
+import { clearSessionKey, getPrefs, getSessionKey, getStoredVault, setSessionKey } from './store';
+
+const AUTOLOCK_ALARM = 'autolock';
+
+let keyring: Keyring | null = null;
+let restoring: Promise<Keyring | null> | null = null;
+
+async function restore(): Promise<Keyring | null> {
+  const [sessionKey, vault] = await Promise.all([getSessionKey(), getStoredVault()]);
+  if (!sessionKey || vault === undefined) return null;
+  try {
+    return await Keyring.unlockWithSessionKey(vault, sessionKey);
+  } catch (e) {
+    // Stale or invalid session key (e.g. vault replaced). Fall back to locked.
+    await clearSessionKey();
+    if (e instanceof InvalidPasswordError) return null;
+    throw e;
+  }
+}
+
+/** The unlocked keyring, restoring it from the session if the worker restarted. */
+export async function getKeyring(): Promise<Keyring | null> {
+  if (keyring && !keyring.isLocked) return keyring;
+  restoring ??= restore().finally(() => {
+    restoring = null;
+  });
+  const k = await restoring;
+  if (k) keyring = k;
+  return keyring;
+}
+
+export async function requireKeyring(): Promise<Keyring> {
+  const k = await getKeyring();
+  if (!k) throw new KeyringLockedError();
+  return k;
+}
+
+/** Install an unlocked keyring (after create or password unlock). */
+export async function setUnlocked(k: Keyring): Promise<void> {
+  keyring?.lock();
+  keyring = k;
+  await setSessionKey(k.exportSessionKey());
+  await touch();
+}
+
+export async function lock(): Promise<void> {
+  keyring?.lock();
+  keyring = null;
+  await clearSessionKey();
+  await chrome.alarms.clear(AUTOLOCK_ALARM);
+}
+
+/** Reset the idle auto-lock timer. Called on every UI request while unlocked. */
+export async function touch(): Promise<void> {
+  if (!keyring) return;
+  const { autoLockMinutes } = await getPrefs();
+  await chrome.alarms.create(AUTOLOCK_ALARM, { delayInMinutes: Math.max(1, autoLockMinutes) });
+}
+
+export function installAutoLock(): void {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === AUTOLOCK_ALARM) void lock();
+  });
+}

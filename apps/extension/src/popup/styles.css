@@ -64,3 +64,6 @@ body {
   width: 360px;
   height: 600px;
 }
+#root {
+  height: 100%;
+}

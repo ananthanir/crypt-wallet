@@ -176,6 +176,34 @@ describe('vault security', () => {
   });
 });
 
+describe('session key (service-worker restart)', () => {
+  it('restores the same keyring from the exported session key', async () => {
+    const { keyring } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
+    const { vault } = await keyring.addAccount();
+    const sessionKey = keyring.exportSessionKey();
+    const restored = await Keyring.unlockWithSessionKey(clone(vault), sessionKey);
+    expect(restored.getAccounts().map((a) => a.address)).toEqual([ANVIL_0, ANVIL_1]);
+  });
+
+  it('rejects a wrong or garbage session key', async () => {
+    const { vault } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
+    const other = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
+    await expect(
+      Keyring.unlockWithSessionKey(vault, other.keyring.exportSessionKey()),
+    ).rejects.toThrow(InvalidPasswordError);
+    await expect(Keyring.unlockWithSessionKey(vault, '%%%')).rejects.toThrow(InvalidPasswordError);
+    await expect(Keyring.unlockWithSessionKey(vault, btoa('short'))).rejects.toThrow(
+      CorruptVaultError,
+    );
+  });
+
+  it('cannot export after lock', async () => {
+    const { keyring } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
+    keyring.lock();
+    expect(() => keyring.exportSessionKey()).toThrow(KeyringLockedError);
+  });
+});
+
 describe('production KDF cost', () => {
   it('derives with default params (N = 2^17) in reasonable time', async () => {
     const start = performance.now();

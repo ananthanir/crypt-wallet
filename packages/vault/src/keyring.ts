@@ -1,13 +1,14 @@
 import { getAddress, isAddressEqual, type Address } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { ScryptParams } from './crypto.js';
-import { wipe } from './encoding.js';
-import { KeyringLockedError, UnknownAccountError } from './errors.js';
+import { base64ToBytes, bytesToBase64, wipe } from './encoding.js';
+import { InvalidPasswordError, KeyringLockedError, UnknownAccountError } from './errors.js';
 import { deriveAccount, derivePrivateKey, MAX_ACCOUNTS, type DerivedAccount } from './hd.js';
 import { mnemonicToSeed } from './mnemonic.js';
 import {
   createVault,
   openVault,
+  openVaultWithKey,
   sealVault,
   type EncryptedVault,
   type KdfCost,
@@ -17,6 +18,7 @@ import {
 
 interface UnlockedState {
   key: CryptoKey;
+  rawKey: Uint8Array;
   kdf: ScryptParams;
   data: VaultData;
   seed: Uint8Array;
@@ -54,6 +56,28 @@ export class Keyring {
 
   static async unlock(stored: unknown, password: string): Promise<Keyring> {
     return Keyring.fromOpened(await openVault(stored, password));
+  }
+
+  /**
+   * Restore after a service-worker restart, using the key saved by `exportSessionKey`.
+   * Throws InvalidPasswordError if the key does not match the vault.
+   */
+  static async unlockWithSessionKey(stored: unknown, sessionKey: string): Promise<Keyring> {
+    let raw: Uint8Array;
+    try {
+      raw = base64ToBytes(sessionKey);
+    } catch {
+      throw new InvalidPasswordError();
+    }
+    return Keyring.fromOpened(await openVaultWithKey(stored, raw));
+  }
+
+  /**
+   * The raw vault key, base64. Store it ONLY in chrome.storage.session (memory-only,
+   * cleared when the browser closes, not readable by content scripts). Never persist it to disk.
+   */
+  exportSessionKey(): string {
+    return bytesToBase64(this.#unlocked().rawKey);
   }
 
   get isLocked(): boolean {
@@ -105,7 +129,7 @@ export class Keyring {
   /** Drop all secrets from memory. Best-effort: byte buffers are zeroed; strings can't be. */
   lock(): void {
     if (!this.#state) return;
-    wipe(this.#state.seed);
+    wipe(this.#state.seed, this.#state.rawKey);
     this.#state = null;
   }
 }

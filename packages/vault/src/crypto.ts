@@ -55,19 +55,38 @@ export function newScryptParams(cost: { N: number } = DEFAULT_SCRYPT): ScryptPar
   return params;
 }
 
-/** Derive a non-extractable AES-256-GCM key from the password. */
-export async function deriveKey(password: string, kdf: ScryptParams): Promise<CryptoKey> {
+/** Derive the raw 32-byte vault key from the password. Caller must wipe it. */
+export async function deriveKeyBytes(password: string, kdf: ScryptParams): Promise<Uint8Array> {
   assertSafeScryptParams(kdf);
   const pw = utf8ToBytes(password.normalize('NFKC'));
-  const salt = base64ToBytes(kdf.salt);
-  const raw = await scryptAsync(pw, salt, { N: kdf.N, r: kdf.r, p: kdf.p, dkLen: kdf.dkLen });
   try {
-    return await crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, [
-      'encrypt',
-      'decrypt',
-    ]);
+    return await scryptAsync(pw, base64ToBytes(kdf.salt), {
+      N: kdf.N,
+      r: kdf.r,
+      p: kdf.p,
+      dkLen: kdf.dkLen,
+    });
   } finally {
-    wipe(pw, raw);
+    wipe(pw);
+  }
+}
+
+/** Import raw key bytes as a non-extractable AES-256-GCM key. Does not wipe `raw`. */
+export async function importAesKey(raw: Uint8Array): Promise<CryptoKey> {
+  if (raw.length !== 32) throw new CorruptVaultError('Invalid key length');
+  return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+/** Derive a non-extractable AES-256-GCM key from the password. */
+export async function deriveKey(password: string, kdf: ScryptParams): Promise<CryptoKey> {
+  const raw = await deriveKeyBytes(password, kdf);
+  try {
+    return await importAesKey(raw);
+  } finally {
+    wipe(raw);
   }
 }
 
