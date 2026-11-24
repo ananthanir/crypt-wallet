@@ -10,3 +10,6 @@ data/raw/
 # generated offline selector database (pnpm data:selectors; ~11 MB)
 apps/extension/public/data/selectors.bin.gz
 apps/extension/public/data/selectors.meta.json
+
+# release zips (see README: Build the extension for deployment)
+release/
