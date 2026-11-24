@@ -67,7 +67,34 @@ To try it with a dapp, open <https://remix.ethereum.org>, choose **Injected Prov
 
 This produces the zip file you upload to the Chrome Web Store (or give to testers).
 
-### 1. Start from a clean checkout
+### The short version
+
+```powershell
+pnpm install --frozen-lockfile
+```
+
+```powershell
+pnpm data:selectors
+```
+
+```powershell
+pnpm release
+```
+
+`pnpm release` ([scripts/release.mjs](scripts/release.mjs)) does the rest and writes `release/ananth-wallet-<version>.zip`, ready to upload. Run `pnpm data:selectors` first (it is slow and only needed once; see below). Before each release, bump the version (step 2 below).
+
+What `pnpm release` does, in order:
+
+1. Checks that the selector database exists, and fails if it does not (pass `--allow-missing-data` to build without it).
+2. Reads the version from `apps/extension/public/manifest.json` and warns if the `package.json` versions differ or the EIP-6963 id is still the placeholder.
+3. Runs typecheck, lint and the tests, and stops on the first failure (pass `--skip-checks` to skip them).
+4. Builds the production extension.
+5. Verifies the build: all required files and icons exist, no source maps, no inline scripts, and the version matches.
+6. Writes the zip, with `manifest.json` at the top level. It needs no zip tool, works the same on Windows, macOS and Linux, and is reproducible: the same files always give the same zip and the same SHA-256, which it prints.
+
+### Step by step
+
+#### 1. Start from a clean checkout
 
 ```powershell
 git status
@@ -81,7 +108,11 @@ pnpm install --frozen-lockfile
 
 `--frozen-lockfile` fails if `pnpm-lock.yaml` and the package files disagree, so you build exactly what was tested.
 
-### 2. Build the offline selector database
+#### 2. Set the version
+
+Chrome requires a higher version number than the one already published. Edit `version` in [apps/extension/public/manifest.json](apps/extension/public/manifest.json) (this is the one Chrome reads). For consistency, bump `version` in the root `package.json` and `apps/extension/package.json` too.
+
+#### 3. Build the offline selector database
 
 The function-selector database is not committed (it is about 11 MB and generated). Without it the wallet still works, but decodes only its small built-in set of functions and guesses far fewer function names, so **do not ship without it**.
 
@@ -89,44 +120,28 @@ The function-selector database is not committed (it is about 11 MB and generated
 pnpm data:selectors
 ```
 
-The first run takes about 10 minutes and downloads about 2.6 GB (it reads only the columns it needs from Sourcify's export). Later runs take about a minute. Check that these two files exist afterwards:
+The first run takes about 10 minutes and downloads about 2.6 GB (it reads only the columns it needs from Sourcify's export). Later runs take about a minute. Afterwards these files exist:
 
 - `apps/extension/public/data/selectors.bin.gz`
 - `apps/extension/public/data/selectors.meta.json`
 
 The chain and token snapshots are committed and need no step. To refresh them first, run `pnpm data:chains` and `pnpm data:tokens`.
 
-### 3. Set the version
+#### 4. Optional: check the real chains
 
-Chrome requires a higher version number than the one already published. Edit `version` in [apps/extension/public/manifest.json](apps/extension/public/manifest.json) (this is the one Chrome reads). For consistency, bump `version` in the root `package.json` and `apps/extension/package.json` too.
-
-### 4. Check everything
-
-```powershell
-pnpm typecheck
-```
-
-```powershell
-pnpm lint
-```
-
-```powershell
-pnpm test
-```
-
-Optional but recommended before a release: check every built-in RPC, default token and known contract against the real chains.
+Check every built-in RPC, default token and known contract against the live chains before a release:
 
 ```powershell
 $env:LIVE='1'; pnpm test networks.live contracts.live
 ```
 
-### 5. Build
+#### 5. Build and package
 
 ```powershell
-pnpm build
+pnpm release
 ```
 
-This cleans `apps/extension/dist/` and writes the production build there: minified, no source maps, no inline scripts (the extension's content security policy forbids them). The output contains:
+The production build is minified, has no source maps and no inline scripts (the extension's content security policy forbids them). `apps/extension/dist/` contains:
 
 ```
 dist/
@@ -141,40 +156,26 @@ dist/
 └── data/                selectors.bin.gz + selectors.meta.json
 ```
 
-If the build prints a warning about `selectors.bin.gz` missing, go back to step 2.
+The zip holds exactly these files. To build without packaging, run `pnpm build`.
 
-### 6. Test the production build
+#### 6. Test the production build
 
 Load `apps/extension/dist` in Chrome (steps under Quick start) and check, on a testnet:
 
 - create a wallet, lock and unlock it;
 - receive test funds and send some;
 - connect to a dapp (for example Remix), switch networks, sign a message and a transaction;
-- Settings → Decoder shows the offline database ("Offline database: 724,133 known functions" or similar), not "not installed".
+- Settings shows "Offline database: … known functions", not "not installed".
 
-### 7. Package
+#### 7. Check the zip (optional)
 
-The zip must contain the contents of `dist/` at its top level (so `manifest.json` is in the root of the zip, not inside a folder). Replace `0.1.0` with your version.
-
-```powershell
-New-Item -ItemType Directory -Force release | Out-Null
-```
-
-```powershell
-Push-Location apps/extension/dist; tar -a -c -f ../../../release/ananth-wallet-0.1.0.zip (Get-ChildItem -Name); Pop-Location
-```
-
-`tar` ships with Windows 10 and later, macOS and Linux. It is used instead of `Compress-Archive` because older Windows PowerShell writes backslashes into zip entry names, which some stores reject. The `release/` folder is git-ignored.
-
-Check the zip:
+`pnpm release` prints the zip's size and SHA-256. To see its contents, use Windows PowerShell or any zip tool (`manifest.json` must be listed with no folder or `./` in front of it):
 
 ```powershell
 tar -tf release/ananth-wallet-0.1.0.zip
 ```
 
-`manifest.json` must be listed with no folder in front of it (and no `./`).
-
-### 8. Publish to the Chrome Web Store
+#### 8. Publish to the Chrome Web Store
 
 1. Register as a developer at the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) (one-time registration fee).
 2. Click **New item** and upload the zip.
