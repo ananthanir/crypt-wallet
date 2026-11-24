@@ -17,6 +17,7 @@ import {
   setRpcOverride,
 } from './network-registry';
 import { verifyRpc } from './rpc';
+import { serialized } from './serial';
 import { ensureSelectorDb } from './selector-db';
 import {
   generateMnemonic,
@@ -159,8 +160,12 @@ const handlers: Handlers = {
   }),
 
   'account:add': async () => {
-    const { account, vault } = await (await requireKeyring()).addAccount();
-    await setStoredVault(vault);
+    // One at a time, so the vault saved last is the one with the most accounts.
+    const { account } = await serialized('vault', async () => {
+      const added = await (await requireKeyring()).addAccount();
+      await setStoredVault(added.vault);
+      return added;
+    });
     await updatePrefs({ selectedAddress: account.address });
     return walletState();
   },
@@ -197,7 +202,8 @@ const handlers: Handlers = {
     if (patch.showTestnets !== undefined) {
       next.showTestnets = Boolean(patch.showTestnets);
       const current = getNetwork((await getPrefs()).chainId);
-      if (!next.showTestnets && current.testnet) next.chainId = NETWORKS[0]!.chainId;
+      if (!next.showTestnets && current.testnet && !current.custom)
+        next.chainId = NETWORKS[0]!.chainId;
     }
     if (patch.onlineLookup !== undefined) next.onlineLookup = Boolean(patch.onlineLookup);
     await updatePrefs(next);

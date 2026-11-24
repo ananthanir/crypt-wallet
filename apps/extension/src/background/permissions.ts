@@ -2,9 +2,9 @@
 import type { Address } from 'viem';
 import type { SitePermission } from '../shared/messages';
 import { getKeyring } from './session';
-import { getPrefs, sameAddress } from './store';
+import { serialized } from './serial';
+import { getPrefs, sameAddress, SITE_PERMISSIONS_KEY as KEY } from './store';
 
-const KEY = 'sitePermissions';
 type PermissionMap = Record<string, SitePermission>;
 
 async function load(): Promise<PermissionMap> {
@@ -23,18 +23,22 @@ export async function getSite(origin: string): Promise<SitePermission | undefine
   return (await load())[origin];
 }
 
-export async function grantSite(origin: string, accounts: Address[]): Promise<void> {
-  const map = await load();
-  map[origin] = { origin, accounts, connectedAt: Date.now() };
-  await save(map);
+export function grantSite(origin: string, accounts: Address[]): Promise<void> {
+  return serialized(KEY, async () => {
+    const map = await load();
+    map[origin] = { origin, accounts, connectedAt: Date.now() };
+    await save(map);
+  });
 }
 
-export async function revokeSite(origin: string): Promise<boolean> {
-  const map = await load();
-  if (!map[origin]) return false;
-  delete map[origin];
-  await save(map);
-  return true;
+export function revokeSite(origin: string): Promise<boolean> {
+  return serialized(KEY, async () => {
+    const map = await load();
+    if (!map[origin]) return false;
+    delete map[origin];
+    await save(map);
+    return true;
+  });
 }
 
 /**

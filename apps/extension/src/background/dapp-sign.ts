@@ -130,38 +130,36 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   const client = publicClient(chainId);
   const extraWarnings: Warning[] = [];
 
+  // Independent lookups run together; the approval window opens only after all of them.
+  const [estimate, fees, balance, l1Fee] = await Promise.all([
+    client.estimateGas({ account: from, to: to ?? undefined, value, data: data ?? undefined }).then(
+      (g) => ({ ok: true as const, gas: g }),
+      (e: unknown) => ({ ok: false as const, error: shortError(e) }),
+    ),
+    client.estimateFeesPerGas(),
+    client.getBalance({ address: from }),
+    net.opStack && to
+      ? client
+          .extend(publicActionsL2())
+          .estimateL1Fee({ account: from, to, value, data: data ?? undefined, chain: net.chain })
+          .catch(() => null)
+      : Promise.resolve(null),
+    data ? ensureSelectorDb() : Promise.resolve(),
+  ]);
+
   let gas: bigint;
-  try {
-    const estimate = await client.estimateGas({
-      account: from,
-      to: to ?? undefined,
-      value,
-      data: data ?? undefined,
-    });
-    gas = dappGas ?? (data ? (estimate * 12n) / 10n : estimate);
-  } catch (e) {
-    if (dappGas === null) fail(RpcErrors.internal(`This transaction would fail: ${shortError(e)}`));
+  if (estimate.ok) {
+    gas = dappGas ?? (data ? (estimate.gas * 12n) / 10n : estimate.gas);
+  } else {
+    if (dappGas === null)
+      fail(RpcErrors.internal(`This transaction would fail: ${estimate.error}`));
     gas = dappGas!;
     extraWarnings.push({
       level: 'danger',
-      message: `This transaction is likely to fail: ${shortError(e)}`,
+      message: `This transaction is likely to fail: ${estimate.error}`,
     });
   }
 
-  const [fees, balance] = await Promise.all([
-    client.estimateFeesPerGas(),
-    client.getBalance({ address: from }),
-  ]);
-  let l1Fee: bigint | null = null;
-  if (net.opStack && to) {
-    try {
-      l1Fee = await client
-        .extend(publicActionsL2())
-        .estimateL1Fee({ account: from, to, value, data: data ?? undefined, chain: net.chain });
-    } catch {
-      l1Fee = null;
-    }
-  }
   const maxFee = gas * fees.maxFeePerGas + (l1Fee ? (l1Fee * 125n) / 100n : 0n);
   if (value + maxFee > balance) {
     extraWarnings.push({
@@ -171,7 +169,6 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   }
 
   const resolver = makeResolver(chainId, await ownAccounts(origin));
-  if (data) await ensureSelectorDb();
   let decoded = decodeTransaction({ chainId, to, data });
   if (
     decoded.kind === 'unknown' &&

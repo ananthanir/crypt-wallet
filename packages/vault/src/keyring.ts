@@ -97,16 +97,25 @@ export class Keyring {
     return this.#unlocked().accounts.some((a) => isAddressEqual(a.address, address as Address));
   }
 
-  /** Derive the next HD account. Persist the returned `vault` (account count changed). */
-  async addAccount(): Promise<{ account: DerivedAccount; vault: EncryptedVault }> {
-    const s = this.#unlocked();
-    if (s.accounts.length >= MAX_ACCOUNTS) throw new RangeError('Account limit reached');
-    const account = deriveAccount(s.seed, s.accounts.length);
-    const data: VaultData = { ...s.data, accountCount: s.data.accountCount + 1 };
-    const vault = await sealVault(s.key, s.kdf, data);
-    s.data = data;
-    s.accounts.push(account);
-    return { account: { ...account }, vault };
+  #adding: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Derive the next HD account. Persist the returned `vault` (account count changed).
+   * Overlapping calls run one after another, so each gets its own index.
+   */
+  addAccount(): Promise<{ account: DerivedAccount; vault: EncryptedVault }> {
+    const run = this.#adding.then(async () => {
+      const s = this.#unlocked();
+      if (s.accounts.length >= MAX_ACCOUNTS) throw new RangeError('Account limit reached');
+      const account = deriveAccount(s.seed, s.accounts.length);
+      const data: VaultData = { ...s.data, accountCount: s.data.accountCount + 1 };
+      const vault = await sealVault(s.key, s.kdf, data);
+      s.data = data;
+      s.accounts.push(account);
+      return { account: { ...account }, vault };
+    });
+    this.#adding = run.catch(() => undefined);
+    return run;
   }
 
   /** Re-encrypt current state (fresh IV). */

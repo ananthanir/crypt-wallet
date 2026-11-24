@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanName,
   customToNetwork,
   MULTICALL3_ADDRESS,
   NetworkInputError,
@@ -72,6 +73,13 @@ describe('parseNetworkInput', () => {
     const r = parseNetworkInput({ ...base, name: `Gno${zw}sis${rlo}`, symbol: `x${zw}DAI` });
     expect(r.name).toBe('Gnosis');
     expect(r.nativeCurrency.symbol).toBe('xDAI');
+  });
+
+  it('caps labels by character, never splitting an emoji', () => {
+    const rocket = String.fromCodePoint(0x1f680);
+    expect(cleanName(`ab${rocket}cd`, 3)).toBe(`ab${rocket}`);
+    expect(cleanName(`ab${rocket}cd`, 3, true)).toBe(`ab${rocket}…`);
+    expect(cleanName('  abc  ', 3, true)).toBe('abc');
   });
 
   it('requires name and symbol, and sane decimals and explorer', () => {

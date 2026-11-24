@@ -8,6 +8,7 @@
 import { numberToHex } from 'viem';
 import { EVENT_CHANNEL, type EventMessage, type ProviderEvent } from '../shared/provider-protocol';
 import { accountsForOrigin, getSite } from './permissions';
+import { serialized } from './serial';
 
 const KEY = 'providerTabs';
 const cache = new Map<number, string>();
@@ -16,22 +17,28 @@ async function loadTabs(): Promise<Record<string, string>> {
   return ((await chrome.storage.session.get(KEY))[KEY] ?? {}) as Record<string, string>;
 }
 
+function updateTabs(update: (tabs: Record<string, string>) => void): Promise<void> {
+  return serialized(KEY, async () => {
+    const tabs = await loadTabs();
+    update(tabs);
+    await chrome.storage.session.set({ [KEY]: tabs });
+  });
+}
+
 export async function trackTab(tabId: number, origin: string): Promise<void> {
   if (cache.get(tabId) === origin) return;
   cache.set(tabId, origin);
-  const tabs = await loadTabs();
-  tabs[tabId] = origin;
-  await chrome.storage.session.set({ [KEY]: tabs });
+  await updateTabs((tabs) => {
+    tabs[tabId] = origin;
+  });
 }
 
 async function forget(tabIds: string[]): Promise<void> {
   if (tabIds.length === 0) return;
-  const tabs = await loadTabs();
-  for (const id of tabIds) {
-    delete tabs[id];
-    cache.delete(Number(id));
-  }
-  await chrome.storage.session.set({ [KEY]: tabs });
+  for (const id of tabIds) cache.delete(Number(id));
+  await updateTabs((tabs) => {
+    for (const id of tabIds) delete tabs[id];
+  });
 }
 
 async function send(tabId: number, origin: string, event: ProviderEvent, data: unknown) {

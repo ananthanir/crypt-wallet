@@ -2,6 +2,7 @@
  * Send flow: prepare (validate + estimate) → user reviews the exact transaction → confirm (sign + send).
  * The background signs exactly what was prepared and shown; the UI only refers to it by id.
  */
+import { isContractCode } from '@ananth-wallet/decoder';
 import { network as getNetwork } from './network-registry';
 import {
   createWalletClient,
@@ -142,7 +143,8 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
     );
   }
 
-  if (recipientCode && recipientCode !== '0x') {
+  // An EIP-7702 delegated account is still a personal account, not a contract.
+  if (isContractCode(recipientCode)) {
     warnings.push({
       level: 'warning',
       message:

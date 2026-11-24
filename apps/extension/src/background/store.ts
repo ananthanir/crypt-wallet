@@ -6,6 +6,7 @@ import { DEFAULT_CHAIN_ID, type Token } from '@ananth-wallet/networks';
 import type { EncryptedVault } from '@ananth-wallet/vault';
 import type { Address } from 'viem';
 import type { Prefs, TxRecord } from '../shared/messages';
+import { serialized } from './serial';
 
 const K = {
   vault: 'vault',
@@ -36,13 +37,14 @@ export function accountName(prefs: Prefs, address: string, index: number): strin
  * site permissions, activity and session. Networks, tokens and preferences stay.
  */
 export async function clearWalletData(): Promise<void> {
-  await chrome.storage.local.remove([K.activity, 'sitePermissions']);
-  const prefs = await getPrefs();
-  await chrome.storage.local.set({
-    [K.prefs]: { ...prefs, selectedAddress: null, accountNames: {} },
-  });
+  await serialized(K.activity, () => chrome.storage.local.remove(K.activity));
+  await serialized(SITE_PERMISSIONS_KEY, () => chrome.storage.local.remove(SITE_PERMISSIONS_KEY));
+  await updatePrefs({ selectedAddress: null, accountNames: {} });
   await clearSessionKey();
 }
+
+/** Storage key of the per-site permissions (see permissions.ts). */
+export const SITE_PERMISSIONS_KEY = 'sitePermissions';
 
 const MAX_ACTIVITY = 200;
 
@@ -59,35 +61,50 @@ export async function getPrefs(): Promise<Prefs> {
   return { ...DEFAULT_PREFS, ...stored };
 }
 
-export async function updatePrefs(patch: Partial<Prefs>): Promise<Prefs> {
-  const next = { ...(await getPrefs()), ...patch };
-  await chrome.storage.local.set({ [K.prefs]: next });
-  return next;
+export function updatePrefs(patch: Partial<Prefs>): Promise<Prefs> {
+  return serialized(K.prefs, async () => {
+    const next = { ...(await getPrefs()), ...patch };
+    await chrome.storage.local.set({ [K.prefs]: next });
+    return next;
+  });
 }
 
 type TokenMap = Record<string, Token[]>;
 
-export async function getCustomTokens(chainId: number): Promise<Token[]> {
-  const all = ((await chrome.storage.local.get(K.customTokens))[K.customTokens] ?? {}) as TokenMap;
-  return all[chainId] ?? [];
+async function allCustomTokens(): Promise<TokenMap> {
+  return ((await chrome.storage.local.get(K.customTokens))[K.customTokens] ?? {}) as TokenMap;
 }
 
-export async function setCustomTokens(chainId: number, tokens: Token[]): Promise<void> {
-  const all = ((await chrome.storage.local.get(K.customTokens))[K.customTokens] ?? {}) as TokenMap;
-  all[chainId] = tokens;
-  await chrome.storage.local.set({ [K.customTokens]: all });
+export async function getCustomTokens(chainId: number): Promise<Token[]> {
+  return (await allCustomTokens())[chainId] ?? [];
+}
+
+/** Replace one chain's custom tokens with `update(current)`. */
+export function updateCustomTokens(
+  chainId: number,
+  update: (current: Token[]) => Token[],
+): Promise<void> {
+  return serialized(K.customTokens, async () => {
+    const all = await allCustomTokens();
+    all[chainId] = update(all[chainId] ?? []);
+    await chrome.storage.local.set({ [K.customTokens]: all });
+  });
 }
 
 export async function getActivity(): Promise<TxRecord[]> {
   return ((await chrome.storage.local.get(K.activity))[K.activity] ?? []) as TxRecord[];
 }
 
-export async function saveActivity(records: TxRecord[]): Promise<void> {
-  await chrome.storage.local.set({ [K.activity]: records.slice(0, MAX_ACTIVITY) });
+/** Rewrite the activity list with `update(current)`; newest first, capped. */
+export function updateActivity(update: (current: TxRecord[]) => TxRecord[]): Promise<void> {
+  return serialized(K.activity, async () => {
+    const next = update(await getActivity());
+    await chrome.storage.local.set({ [K.activity]: next.slice(0, MAX_ACTIVITY) });
+  });
 }
 
-export async function addActivity(record: TxRecord): Promise<void> {
-  await saveActivity([record, ...(await getActivity())]);
+export function addActivity(record: TxRecord): Promise<void> {
+  return updateActivity((all) => [record, ...all]);
 }
 
 export function sameAddress(a: Address | string, b: Address | string): boolean {

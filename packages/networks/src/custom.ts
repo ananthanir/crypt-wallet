@@ -47,12 +47,16 @@ const isInvisible = (cp: number) =>
   (cp >= 0x2066 && cp <= 0x2069) ||
   cp === 0xfeff;
 
-export function cleanName(s: unknown, max: number): string {
-  return [...String(s ?? '')]
-    .filter((ch) => !isInvisible(ch.codePointAt(0)!))
-    .join('')
-    .trim()
-    .slice(0, max);
+/**
+ * Make an untrusted label (network name, token symbol, on-chain string) safe to show: strip
+ * control, zero-width and bidi-override characters, trim, and cap at `max` characters
+ * (code points, so emoji are never cut in half). `ellipsis` marks a cut with "…".
+ */
+export function cleanName(s: unknown, max: number, ellipsis = false): string {
+  const chars = [...String(s ?? '')].filter((ch) => !isInvisible(ch.codePointAt(0)!));
+  const kept = [...chars.join('').trim()];
+  if (kept.length <= max) return kept.join('');
+  return kept.slice(0, max).join('') + (ellipsis ? '…' : '');
 }
 
 export function isLocalUrl(url: string): boolean {

@@ -1,34 +1,11 @@
-import { defaultTokens, type Token } from '@ananth-wallet/networks';
+import { cleanName, defaultTokens, type Token } from '@ananth-wallet/networks';
 import { erc20Abi, getAddress, isAddress, type Address } from 'viem';
 import type { Balances } from '../shared/messages';
 import { multicallCompat, publicClient } from './rpc';
-import { getCustomTokens, sameAddress, setCustomTokens } from './store';
+import { getCustomTokens, sameAddress, updateCustomTokens } from './store';
 
-/**
- * Code-point ranges stripped from on-chain labels: C0/C1 controls, zero-width characters,
- * and bidi overrides/isolates (used to make "USDC" render as something else).
- * Written as numbers so the source itself contains no invisible characters.
- */
-const INVISIBLE_RANGES: readonly (readonly [number, number])[] = [
-  [0x0000, 0x001f],
-  [0x007f, 0x009f],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2066, 0x2069],
-  [0xfeff, 0xfeff],
-];
-
-const isInvisible = (cp: number) => INVISIBLE_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
-
-/** On-chain strings are attacker-controlled: strip control/invisible chars and cap length. */
-export function cleanLabel(s: string, max: number): string {
-  const cleaned = [...s]
-    .filter((ch) => !isInvisible(ch.codePointAt(0)!))
-    .join('')
-    .trim();
-  const chars = [...cleaned];
-  return chars.length > max ? `${chars.slice(0, max).join('')}…` : cleaned;
-}
+/** On-chain strings are attacker-controlled: strip invisible characters and cap the length. */
+export const cleanLabel = (s: string, max: number): string => cleanName(s, max, true);
 
 export async function tokensFor(chainId: number): Promise<Token[]> {
   const list = [...defaultTokens(chainId)];
@@ -77,17 +54,14 @@ export async function lookupToken(chainId: number, input: string): Promise<Token
 export async function addCustomToken(chainId: number, address: string): Promise<Token> {
   const token = await lookupToken(chainId, address);
   if (defaultTokens(chainId).some((t) => sameAddress(t.address, token.address))) return token;
-  const custom = await getCustomTokens(chainId);
-  if (!custom.some((t) => sameAddress(t.address, token.address))) {
-    await setCustomTokens(chainId, [...custom, token]);
-  }
+  await updateCustomTokens(chainId, (custom) =>
+    custom.some((t) => sameAddress(t.address, token.address)) ? custom : [...custom, token],
+  );
   return token;
 }
 
 export async function removeCustomToken(chainId: number, address: Address): Promise<void> {
-  const custom = await getCustomTokens(chainId);
-  await setCustomTokens(
-    chainId,
+  await updateCustomTokens(chainId, (custom) =>
     custom.filter((t) => !sameAddress(t.address, address)),
   );
 }

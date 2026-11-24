@@ -73,6 +73,14 @@ describe('Keyring', () => {
     expect(reopened.getAccounts().map((a) => a.address)).toEqual([ANVIL_0, ANVIL_1, ANVIL_2]);
   });
 
+  it('gives overlapping addAccount calls distinct accounts (double click)', async () => {
+    const { keyring } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
+    const [a, b] = await Promise.all([keyring.addAccount(), keyring.addAccount()]);
+    expect([a.account.address, b.account.address]).toEqual([ANVIL_1, ANVIL_2]);
+    const reopened = await Keyring.unlock(clone(b.vault), PASSWORD);
+    expect(reopened.getAccounts()).toHaveLength(3);
+  });
+
   it('stores no plaintext secrets', async () => {
     const { vault } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
     const json = JSON.stringify(vault);

@@ -14,6 +14,7 @@ import {
   type Network,
   type NetworkInfo,
 } from '@ananth-wallet/networks';
+import { serialized } from './serial';
 
 const KEY_CUSTOM = 'customNetworks';
 const KEY_RPC = 'rpcOverrides';
@@ -79,27 +80,33 @@ export function customNetwork(chainId: number): CustomNetworkDef | undefined {
   return custom.find((c) => c.chainId === chainId);
 }
 
-export async function saveCustomNetwork(def: CustomNetworkDef): Promise<void> {
+// Updates apply to the in-memory copy at once (so the next lookup sees them) and are written
+// one at a time, so a slow write can never overwrite a newer one.
+function persist(key: string, value: () => unknown): Promise<void> {
+  changeListeners.forEach((l) => l());
+  return serialized(key, () => chrome.storage.local.set({ [key]: value() }));
+}
+
+export function saveCustomNetwork(def: CustomNetworkDef): Promise<void> {
   if (isBuiltin(def.chainId))
-    throw new Error('This chain is built in; set a custom RPC for it instead');
+    return Promise.reject(new Error('This chain is built in; set a custom RPC for it instead'));
   custom = [...custom.filter((c) => c.chainId !== def.chainId), def];
-  await chrome.storage.local.set({ [KEY_CUSTOM]: custom });
-  changeListeners.forEach((l) => l());
+  return persist(KEY_CUSTOM, () => custom);
 }
 
-export async function removeCustomNetwork(chainId: number): Promise<void> {
+export function removeCustomNetwork(chainId: number): Promise<void> {
   custom = custom.filter((c) => c.chainId !== chainId);
-  await chrome.storage.local.set({ [KEY_CUSTOM]: custom });
-  changeListeners.forEach((l) => l());
+  return persist(KEY_CUSTOM, () => custom);
 }
 
-export async function setRpcOverride(chainId: number, rpcUrl: string | null): Promise<void> {
+export function setRpcOverride(chainId: number, rpcUrl: string | null): Promise<void> {
   if (!isBuiltin(chainId))
-    throw new Error('Custom networks have their own RPC; edit the network instead');
+    return Promise.reject(
+      new Error('Custom networks have their own RPC; edit the network instead'),
+    );
   const next = { ...overrides };
   if (rpcUrl) next[chainId] = rpcUrl;
   else delete next[chainId];
   overrides = next;
-  await chrome.storage.local.set({ [KEY_RPC]: overrides });
-  changeListeners.forEach((l) => l());
+  return persist(KEY_RPC, () => overrides);
 }
