@@ -1,7 +1,13 @@
 /** Building blocks for the approval screens. Static, no animation. */
-import type { Confidence, DecodedParam, DecodedValue, Warning } from '@ananth-wallet/decoder';
+import {
+  revealHidden,
+  type Confidence,
+  type DecodedParam,
+  type DecodedValue,
+  type Warning,
+} from '@ananth-wallet/decoder';
 import { maxUint256 } from 'viem';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { shortAddress } from '../shared/format';
 import { Banner } from '../popup/ui';
 
@@ -22,6 +28,23 @@ export function Warnings({ warnings }: { warnings: Warning[] }) {
   );
 }
 
+/** How long Confirm stays disabled after a request appears. */
+export const ARM_DELAY_MS = 1000;
+
+/**
+ * False for a moment after a request is shown. Requests are queued, so without this a
+ * double click (or a click a site times to land as the next request appears) could approve
+ * the next request unseen. Screens are keyed by request id, so each request starts disarmed.
+ */
+export function useArmed(delayMs = ARM_DELAY_MS): boolean {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), delayMs);
+    return () => clearTimeout(t);
+  }, [delayMs]);
+  return armed;
+}
+
 /** Danger warnings must be acknowledged before Confirm is enabled. */
 export function useDangerAck(warnings: Warning[]) {
   const hasDanger = warnings.some((w) => w.level === 'danger');
@@ -37,7 +60,8 @@ export function useDangerAck(warnings: Warning[]) {
       I have read the warnings and want to continue anyway.
     </label>
   ) : null;
-  return { canConfirm: !hasDanger || ack, checkbox };
+  const armed = useArmed();
+  return { canConfirm: armed && (!hasDanger || ack), checkbox };
 }
 
 const CONFIDENCE: Record<Confidence, { label: string; tone: string; hint: string }> = {
@@ -112,7 +136,9 @@ function ValueView({
     case 'bool':
       return <code className="font-mono text-[11px]">{String(value.value)}</code>;
     case 'string':
-      return <span className="whitespace-pre-wrap break-all text-xs">{value.value}</span>;
+      return (
+        <span className="whitespace-pre-wrap break-all text-xs">{revealHidden(value.value)}</span>
+      );
     case 'bytes': {
       const len = (value.value.length - 2) / 2;
       return (
@@ -156,7 +182,8 @@ export function Params({
       {params.map((p, i) => (
         <div key={i}>
           <dt className="text-[11px] text-muted">
-            {p.name ?? `arg ${i}`} <span className="opacity-70">({p.type})</span>
+            {p.name ? revealHidden(p.name) : `arg ${i}`}{' '}
+            <span className="opacity-70">({revealHidden(p.type)})</span>
           </dt>
           <dd>
             <ValueView value={p.value} labels={labels} />

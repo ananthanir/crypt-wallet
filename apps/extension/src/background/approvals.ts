@@ -24,6 +24,13 @@ export class ApprovalRejected extends Error {
   }
 }
 
+/** The site already has too many requests waiting for the user. */
+export class ApprovalQueueFull extends Error {
+  constructor() {
+    super('This site has too many requests waiting. Check the wallet window.');
+  }
+}
+
 const queue: Pending[] = [];
 let windowId: number | null = null;
 let opening: Promise<void> | null = null;
@@ -82,6 +89,10 @@ export function requestApproval<T>(
   onApprove?: (r: ApprovalResult) => Promise<T>,
 ): Promise<T | ApprovalResult> {
   return new Promise((resolve, reject) => {
+    if (!canQueue(input.origin)) {
+      reject(new ApprovalQueueFull());
+      return;
+    }
     queue.push({
       view: { ...input, id: crypto.randomUUID() } as ApprovalView,
       resolve: resolve as (r: unknown) => void,
@@ -97,6 +108,18 @@ export function requestApproval<T>(
       if (i >= 0) queue.splice(i, 1)[0]!.reject(new ApprovalRejected());
     });
   });
+}
+
+/** Most requests one site may have waiting, and most in total, so a site cannot flood the queue. */
+export const MAX_PENDING_PER_ORIGIN = 5;
+export const MAX_PENDING_TOTAL = 20;
+
+/** True if `origin` may queue another request. */
+export function canQueue(origin: string): boolean {
+  return (
+    queue.length < MAX_PENDING_TOTAL &&
+    queue.filter((p) => p.view.origin === origin).length < MAX_PENDING_PER_ORIGIN
+  );
 }
 
 export function nextApproval(): ApprovalView | null {

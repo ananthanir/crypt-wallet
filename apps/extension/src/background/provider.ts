@@ -9,7 +9,13 @@ import { publicClient, verifyRpc } from './rpc';
 import { lookupKnownChain } from '@ananth-wallet/networks/known-chains';
 import { hexToNumber, isHex, numberToHex, type Address } from 'viem';
 import { RpcErrors, type RpcRequest, type RpcResponse } from '../shared/provider-protocol';
-import { ApprovalRejected, hasPending, requestApproval } from './approvals';
+import {
+  ApprovalQueueFull,
+  ApprovalRejected,
+  canQueue,
+  hasPending,
+  requestApproval,
+} from './approvals';
 import { personalSign, sendTransaction, signTypedData } from './dapp-sign';
 import { notifyAccountsChanged, notifyChainChanged } from './events';
 import { accountsForOrigin, getSite, grantSite, revokeSite } from './permissions';
@@ -215,7 +221,21 @@ async function addChain(
   return null;
 }
 
+/** Methods that may open the approval window. */
+const NEEDS_APPROVAL = new Set([
+  'eth_requestAccounts',
+  'wallet_requestPermissions',
+  'wallet_switchEthereumChain',
+  'wallet_addEthereumChain',
+  'eth_sendTransaction',
+  'personal_sign',
+  'eth_signTypedData_v4',
+  'eth_signTypedData_v3',
+]);
+
 async function dispatch(origin: string, { method, params }: RpcRequest): Promise<unknown> {
+  // Refuse early, before gas estimation and decoding, when the site is flooding the queue.
+  if (NEEDS_APPROVAL.has(method) && !canQueue(origin)) throw new ApprovalQueueFull();
   switch (method) {
     case 'eth_chainId':
       return numberToHex((await getPrefs()).chainId);
@@ -298,6 +318,7 @@ export async function handleProviderRequest(
   } catch (e) {
     if (e instanceof RpcFailure) return { error: e.shape };
     if (e instanceof ApprovalRejected) return { error: RpcErrors.userRejected() };
+    if (e instanceof ApprovalQueueFull) return { error: RpcErrors.pending(e.message) };
     if (e instanceof SendError) return { error: RpcErrors.internal(e.message) };
     console.error('provider', request.method, e);
     return { error: RpcErrors.internal() };

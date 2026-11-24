@@ -25,8 +25,10 @@ import {
   describePersonalMessage,
   describeTransaction,
   describeTypedData,
+  hasHiddenChars,
   isContractCode,
   parseTypedData,
+  revealHidden,
   selectorCount,
   typedMessageFields,
   type Resolver,
@@ -367,6 +369,13 @@ describe('typed data', () => {
     ]);
   });
 
+  it('flags hidden characters in typed data text', async () => {
+    const zw = String.fromCodePoint(0x200b);
+    const td = parseTypedData({ ...permit, domain: { ...permit.domain, name: `USD${zw} Coin` } });
+    const d = await describeTypedData(td, { chainId: 1, from: ME, native }, resolver);
+    expect(d.warnings.some((w) => w.level === 'danger' && /hidden/.test(w.message))).toBe(true);
+  });
+
   it('flags a chain mismatch', async () => {
     const td = parseTypedData({ ...permit, domain: { ...permit.domain, chainId: 8453 } });
     const d = await describeTypedData(td, { chainId: 1, from: ME, native }, resolver);
@@ -438,6 +447,29 @@ describe('personal_sign', () => {
       chainId: 1,
     });
     expect(d.warnings[0]!.level).toBe('danger');
+  });
+
+  it('hidden or direction-changing characters are danger, and shown as markers', () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const d = describePersonalMessage(decodePersonalMessage(toHex(`Pay ${rlo}001 USDC`)), {
+      origin: 'https://x.example',
+      from: ME,
+      chainId: 1,
+    });
+    expect(d.warnings[0]!.level).toBe('danger');
+    expect(revealHidden(`Pay ${rlo}001`)).toBe('Pay [U+202E]001');
+    expect(hasHiddenChars('line one\nline two\ttabbed\r\n')).toBe(false);
+  });
+
+  it('a malformed sign-in message is danger (its site cannot be checked)', () => {
+    const text = `app.example  wants you to sign in with your Ethereum account:\n${ME}`;
+    const d = describePersonalMessage(decodePersonalMessage(toHex(text)), {
+      origin: 'https://evil.example',
+      from: ME,
+      chainId: 1,
+    });
+    expect(d.siwe).toBeNull();
+    expect(d.warnings.map((w) => w.level)).toContain('danger');
   });
 
   it('a raw 32-byte hash is danger', () => {

@@ -31,5 +31,12 @@ export {
 } from './contracts';
 export { hasSelectorDb, lookupSelector, selectorCount, setSelectorDb } from './signatures';
 export { encodeSelectorDb, loadSelectorDb, parseSelectorDb, type SelectorDb } from './selector-db';
-export { collectAddresses } from './values';
-export { formatAmount, formatTimestamp, isContractCode, shortAddress } from './format';
+export { collectAddresses, collectStrings } from './values';
+export {
+  formatAmount,
+  formatTimestamp,
+  hasHiddenChars,
+  isContractCode,
+  revealHidden,
+  shortAddress,
+} from './format';

@@ -81,3 +81,14 @@ export function collectAddresses(params: DecodedParam[], out = new Set<string>()
   params.forEach((p) => walk(p.value));
   return out;
 }
+
+/** Every string value anywhere in the params (to check for hidden characters). */
+export function collectStrings(params: DecodedParam[], out: string[] = []): string[] {
+  const walk = (v: DecodedValue) => {
+    if (v.kind === 'string') out.push(v.value);
+    else if (v.kind === 'array') v.items.forEach(walk);
+    else if (v.kind === 'tuple') v.fields.forEach((f) => walk(f.value));
+  };
+  params.forEach((p) => walk(p.value));
+  return out;
+}

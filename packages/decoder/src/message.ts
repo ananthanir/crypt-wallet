@@ -3,6 +3,7 @@
  * and parse Sign-In with Ethereum (EIP-4361) so a phishing domain is caught.
  */
 import { getAddress, hexToBytes, isAddressEqual, isHex, toHex, type Address, type Hex } from 'viem';
+import { hasHiddenChars } from './format';
 import type { Description, Warning } from './types';
 
 export interface PersonalMessage {
@@ -90,6 +91,13 @@ export function describePersonalMessage(
 ): Description & { siwe: SiweMessage | null } {
   const warnings: Warning[] = [];
   const siwe = msg.text ? parseSiwe(msg.text) : null;
+  if (msg.text && hasHiddenChars(msg.text)) {
+    warnings.push({
+      level: 'danger',
+      message:
+        'This message contains hidden or direction-changing characters, so it may not say what it appears to say. They are shown as [U+…] markers.',
+    });
+  }
 
   if (siwe) {
     const originHost = new URL(ctx.origin).host;
@@ -114,6 +122,14 @@ export function describePersonalMessage(
     return { summary: `Sign in to ${siwe.domain}`, warnings, siwe };
   }
 
+  if (msg.text && /wants you to sign in with your ethereum account/i.test(msg.text)) {
+    // Looks like Sign-In with Ethereum but is malformed, so the site check above could not run.
+    warnings.push({
+      level: 'danger',
+      message:
+        'This looks like a sign-in request, but it is not in the standard format, so the wallet cannot check which website it is for.',
+    });
+  }
   if (msg.text === null) {
     const len = (msg.raw.length - 2) / 2;
     warnings.push({

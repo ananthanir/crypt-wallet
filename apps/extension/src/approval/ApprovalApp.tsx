@@ -10,7 +10,7 @@ import { call, type ApprovalView, type WalletState } from '../shared/messages';
 import { Unlock } from '../popup/screens/Unlock';
 import { Banner, Button, Screen } from '../popup/ui';
 import { useAction } from '../popup/wallet';
-import { Row, useDangerAck, Warnings } from './components';
+import { Row, useArmed, useDangerAck, Warnings } from './components';
 import { SignMessageScreen, SignTypedDataScreen, TransactionScreen } from './SignScreens';
 import { SiteHeader } from './SiteHeader';
 
@@ -189,6 +189,7 @@ function Connect({
   const [picked, setPicked] = useState<Address[]>(() => [
     state.prefs.selectedAddress ?? state.accounts[0]!.address,
   ]);
+  const armed = useArmed();
   const { busy, error, act } = useAction();
   const toggle = (a: Address) =>
     setPicked((p) => (p.includes(a) ? p.filter((x) => x !== a) : [...p, a]));
@@ -208,7 +209,7 @@ function Connect({
           </Button>
           <Button
             className="flex-1"
-            disabled={busy || picked.length === 0}
+            disabled={busy || !armed || picked.length === 0}
             onClick={() => void act(() => settle(true, picked))}
           >
             Connect
@@ -257,6 +258,7 @@ function SwitchChain({
   settle: Settle;
 }) {
   const { busy, error, act } = useAction();
+  const armed = useArmed();
   const to = useNetwork(view.chainId);
   const from = useNetwork(view.fromChainId);
   return (
@@ -272,7 +274,11 @@ function SwitchChain({
           >
             Cancel
           </Button>
-          <Button className="flex-1" disabled={busy} onClick={() => void act(() => settle(true))}>
+          <Button
+            className="flex-1"
+            disabled={busy || !armed}
+            onClick={() => void act(() => settle(true))}
+          >
             Switch
           </Button>
         </>

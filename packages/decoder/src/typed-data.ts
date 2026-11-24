@@ -10,10 +10,10 @@ import {
   type TypedDataDefinition,
 } from 'viem';
 import { PERMIT2_ADDRESS } from './contracts';
-import { formatTimestamp } from './format';
+import { formatTimestamp, hasHiddenChars } from './format';
 import { Describer, UNLIMITED_THRESHOLD, type Resolver } from './interpret';
 import type { DecodedParam, DecodedValue, Description } from './types';
-import { toDecodedValue } from './values';
+import { collectStrings, toDecodedValue } from './values';
 
 type Field = { name: string; type: string };
 
@@ -145,6 +145,17 @@ export async function describeTypedData(
   const m = td.message;
   const verifying = addr(td.domain.verifyingContract);
   const appName = typeof td.domain.name === 'string' ? td.domain.name : null;
+
+  const texts = [
+    ...Object.values(td.domain).filter((v): v is string => typeof v === 'string'),
+    ...collectStrings(typedMessageFields(td)),
+  ];
+  if (texts.some(hasHiddenChars)) {
+    d.warn(
+      'danger',
+      'Some text in this request contains hidden or direction-changing characters, so it may not say what it appears to say. They are shown as [U+…] markers.',
+    );
+  }
 
   const chainId = typedDataChainId(td);
   if (chainId !== null && chainId !== ctx.chainId) {

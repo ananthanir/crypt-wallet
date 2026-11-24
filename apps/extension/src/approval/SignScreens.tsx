@@ -1,5 +1,5 @@
 import { useNetwork } from '../shared/networks-context';
-import type { DecodedCall } from '@ananth-wallet/decoder';
+import { revealHidden, type DecodedCall } from '@ananth-wallet/decoder';
 import { formatUnits } from 'viem';
 import { formatAmount } from '../shared/format';
 import type { ApprovalView } from '../shared/messages';
@@ -129,7 +129,7 @@ export function TransactionScreen({
       <SiteHeader origin={view.origin} compact />
       <div className="rounded-md border border-border bg-surface p-3">
         <p className="text-[11px] text-muted">This transaction will</p>
-        <p className="text-base font-semibold leading-snug">{tx.summary}</p>
+        <p className="text-base font-semibold leading-snug">{revealHidden(tx.summary)}</p>
         <p className="mt-1 text-xs text-muted">
           on {net.name}
           {d.kind === 'call' && (
@@ -226,7 +226,7 @@ export function SignMessageScreen({
     >
       <SiteHeader origin={view.origin} compact />
       <div className="rounded-md border border-border bg-surface p-3">
-        <p className="text-base font-semibold">{view.summary}</p>
+        <p className="text-base font-semibold">{revealHidden(view.summary)}</p>
         <p className="mt-1 text-xs text-muted">
           Signing a message does not send a transaction or cost a fee.
         </p>
@@ -237,16 +237,16 @@ export function SignMessageScreen({
       </Row>
       {s && (
         <Section title="Sign-in details">
-          <Row label="Website">{s.domain}</Row>
-          {s.uri && <Row label="URI">{s.uri}</Row>}
+          <Row label="Website">{revealHidden(s.domain)}</Row>
+          {s.uri && <Row label="URI">{revealHidden(s.uri)}</Row>}
           {s.chainId !== null && <Row label="Chain ID">{s.chainId}</Row>}
-          {s.expirationTime && <Row label="Expires">{s.expirationTime}</Row>}
+          {s.expirationTime && <Row label="Expires">{revealHidden(s.expirationTime)}</Row>}
         </Section>
       )}
       <Row label="Message">
         {view.text !== null ? (
           <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded border border-border bg-surface p-2 font-mono text-xs">
-            {view.text}
+            {revealHidden(view.text)}
           </pre>
         ) : (
           <code className="block max-h-48 overflow-y-auto break-all rounded border border-border bg-surface p-2 font-mono text-[11px]">
@@ -286,7 +286,7 @@ export function SignTypedDataScreen({
       <SiteHeader origin={view.origin} compact />
       <div className="rounded-md border border-border bg-surface p-3">
         <p className="text-[11px] text-muted">This signature will</p>
-        <p className="text-base font-semibold leading-snug">{view.summary}</p>
+        <p className="text-base font-semibold leading-snug">{revealHidden(view.summary)}</p>
         <p className="mt-1 text-xs text-muted">
           No transaction is sent now, but the signature can be used later.
         </p>
@@ -296,15 +296,15 @@ export function SignTypedDataScreen({
         <AccountName address={view.from} labels={view.labels} />
       </Row>
       <Section title="Signed for">
-        {view.domain.name && <Row label="App">{view.domain.name}</Row>}
-        {view.domain.chainId && <Row label="Chain ID">{view.domain.chainId}</Row>}
+        {view.domain.name && <Row label="App">{revealHidden(view.domain.name)}</Row>}
+        {view.domain.chainId && <Row label="Chain ID">{revealHidden(view.domain.chainId)}</Row>}
         {verifying && (
           <Row label="Contract">
             <AddressLine address={verifying} labels={view.labels} />
           </Row>
         )}
       </Section>
-      <Section title={`Message (${view.primaryType})`}>
+      <Section title={`Message (${revealHidden(view.primaryType)})`}>
         <Params params={view.fields} labels={view.labels} />
       </Section>
       {checkbox}
