@@ -1,4 +1,4 @@
-import { getNetwork } from '@ananth-wallet/networks';
+import { useNetwork } from '../shared/networks-context';
 import type { DecodedCall } from '@ananth-wallet/decoder';
 import { formatUnits } from 'viem';
 import { formatAmount } from '../shared/format';
@@ -104,7 +104,7 @@ export function TransactionScreen({
   settle: Settle;
 }) {
   const { tx } = view;
-  const net = getNetwork(tx.chainId);
+  const net = useNetwork(tx.chainId);
   const n = net.nativeCurrency;
   const { busy, error, act } = useAction();
   const { canConfirm, checkbox } = useDangerAck(tx.warnings);

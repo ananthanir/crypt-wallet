@@ -13,8 +13,9 @@ export interface ApprovalResult {
 
 interface Pending {
   view: ApprovalView;
-  resolve: (r: ApprovalResult) => void;
-  reject: (e: ApprovalRejected) => void;
+  resolve: (r: unknown) => void;
+  reject: (e: unknown) => void;
+  onApprove?: (r: ApprovalResult) => Promise<unknown>;
 }
 
 export class ApprovalRejected extends Error {
@@ -66,9 +67,27 @@ export function hasPending(predicate: (v: ApprovalView) => boolean): boolean {
   return queue.some((p) => predicate(p.view));
 }
 
-export function requestApproval(input: ApprovalInput): Promise<ApprovalResult> {
+/**
+ * Queue a request for the user. If `onApprove` is given, it runs when the user confirms
+ * (e.g. sign and broadcast), its result is what the dapp receives, and if it throws, the
+ * error is shown in the approval window as well as returned to the dapp.
+ */
+export function requestApproval(input: ApprovalInput): Promise<ApprovalResult>;
+export function requestApproval<T>(
+  input: ApprovalInput,
+  onApprove: (r: ApprovalResult) => Promise<T>,
+): Promise<T>;
+export function requestApproval<T>(
+  input: ApprovalInput,
+  onApprove?: (r: ApprovalResult) => Promise<T>,
+): Promise<T | ApprovalResult> {
   return new Promise((resolve, reject) => {
-    queue.push({ view: { ...input, id: crypto.randomUUID() } as ApprovalView, resolve, reject });
+    queue.push({
+      view: { ...input, id: crypto.randomUUID() } as ApprovalView,
+      resolve: resolve as (r: unknown) => void,
+      reject,
+      onApprove: onApprove as Pending['onApprove'],
+    });
     opening ??= openWindow().finally(() => {
       opening = null;
     });
@@ -84,12 +103,29 @@ export function nextApproval(): ApprovalView | null {
   return queue[0]?.view ?? null;
 }
 
-export function settleApproval(id: string, approved: boolean, result: ApprovalResult = {}): void {
+/** Resolves once the approved action finished; throws its error so the window can show it. */
+export async function settleApproval(
+  id: string,
+  approved: boolean,
+  result: ApprovalResult = {},
+): Promise<void> {
   const i = queue.findIndex((p) => p.view.id === id);
   if (i < 0) throw new Error('This request is no longer pending');
-  const [p] = queue.splice(i, 1);
-  if (approved) p!.resolve(result);
-  else p!.reject(new ApprovalRejected());
+  const p = queue.splice(i, 1)[0]!;
+  if (!approved) {
+    p.reject(new ApprovalRejected());
+    return;
+  }
+  if (!p.onApprove) {
+    p.resolve(result);
+    return;
+  }
+  try {
+    p.resolve(await p.onApprove(result));
+  } catch (e) {
+    p.reject(e);
+    throw e;
+  }
 }
 
 export function installApprovalWindowTracking(): void {

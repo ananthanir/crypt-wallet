@@ -33,7 +33,8 @@ for (const c of chains) {
     clean(cur.symbol, 12),
     cur.decimals,
     explorer ? explorer.url.replace(/\/+$/, '') : '',
-    /test|sepolia|goerli|holesky|hoodi|devnet/i.test(`${c.name} ${c.network ?? ''}`) || (c.faucets ?? []).length > 0 ? 1 : 0,
+    // Name-based only: many mainnets (e.g. Gnosis) also list faucets.
+    /test|sepolia|goerli|holesky|hoodi|devnet/i.test(`${c.name} ${c.network ?? ''}`) ? 1 : 0,
   ]);
 }
 out.sort((a, b) => a[0] - b[0]);

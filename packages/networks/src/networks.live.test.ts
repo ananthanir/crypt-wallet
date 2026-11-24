@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createPublicClient, erc20Abi, http } from 'viem';
-import { DEFAULT_TOKENS, getNetwork, NETWORKS } from './index.js';
+import { DEFAULT_TOKENS, getBuiltinNetwork, NETWORKS } from './index.js';
 
 describe.skipIf(!process.env.LIVE)('live network config', () => {
   for (const net of NETWORKS) {
@@ -18,7 +18,7 @@ describe.skipIf(!process.env.LIVE)('live network config', () => {
 
   for (const t of DEFAULT_TOKENS) {
     it(`token ${t.symbol} on ${t.chainId} matches on-chain symbol/decimals`, async () => {
-      const net = getNetwork(t.chainId);
+      const net = getBuiltinNetwork(t.chainId)!;
       const client = createPublicClient({ chain: net.chain, transport: http(net.rpcUrls[0]) });
       const [symbol, decimals] = await Promise.all([
         client.readContract({ address: t.address, abi: erc20Abi, functionName: 'symbol' }),

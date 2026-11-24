@@ -1,4 +1,23 @@
-import { getNetwork, NETWORKS } from '@ananth-wallet/networks';
+import {
+  cleanName,
+  NETWORKS,
+  NetworkInputError,
+  parseNetworkInput,
+  parseRpcUrl,
+} from '@ananth-wallet/networks';
+import { hasSelectorDb, selectorCount } from '@ananth-wallet/decoder';
+import {
+  findNetwork,
+  isBuiltin,
+  network as getNetwork,
+  networkInfos,
+  registryReady,
+  removeCustomNetwork,
+  saveCustomNetwork,
+  setRpcOverride,
+} from './network-registry';
+import { verifyRpc } from './rpc';
+import { ensureSelectorDb } from './selector-db';
 import {
   generateMnemonic,
   Keyring,
@@ -9,6 +28,7 @@ import {
 import type { Address } from 'viem';
 import type {
   Method,
+  NetworkFormInput,
   Params,
   Result,
   UiRequest,
@@ -31,7 +51,15 @@ import {
   setUnlocked,
   touch,
 } from './session';
-import { getPrefs, getStoredVault, sameAddress, setStoredVault, updatePrefs } from './store';
+import {
+  accountName,
+  clearWalletData,
+  getPrefs,
+  getStoredVault,
+  sameAddress,
+  setStoredVault,
+  updatePrefs,
+} from './store';
 import { addCustomToken, getBalances, lookupToken, removeCustomToken } from './tokens';
 
 // Session storage must never be readable from content scripts (they run inside web pages).
@@ -49,9 +77,10 @@ async function hasVault(): Promise<boolean> {
 }
 
 async function walletState(): Promise<WalletState> {
+  await registryReady;
   const [initialized, keyring, prefs] = await Promise.all([hasVault(), getKeyring(), getPrefs()]);
   const accounts = keyring
-    ? keyring.getAccounts().map((a) => ({ ...a, name: `Account ${a.index + 1}` }))
+    ? keyring.getAccounts().map((a) => ({ ...a, name: accountName(prefs, a.address, a.index) }))
     : [];
   if (
     accounts.length > 0 &&
@@ -59,7 +88,32 @@ async function walletState(): Promise<WalletState> {
   ) {
     prefs.selectedAddress = accounts[0]!.address;
   }
-  return { initialized, unlocked: keyring !== null, accounts, prefs };
+  // The selected network may have been removed (custom network deleted elsewhere).
+  if (!findNetwork(prefs.chainId)) {
+    prefs.chainId = NETWORKS[0]!.chainId;
+    await updatePrefs({ chainId: prefs.chainId });
+  }
+  return { initialized, unlocked: keyring !== null, accounts, prefs, networks: networkInfos() };
+}
+
+/** Add or update a network after checking its RPC really serves that chain. */
+async function addNetwork(input: NetworkFormInput, addedBy: string): Promise<void> {
+  let def;
+  try {
+    def = parseNetworkInput(input);
+  } catch (e) {
+    if (e instanceof NetworkInputError) throw new SendError(e.message);
+    throw e;
+  }
+  if (isBuiltin(def.chainId)) {
+    throw new SendError(
+      `Chain ${def.chainId} is built in (${getNetwork(def.chainId).name}). Use "Custom RPC" on it instead.`,
+    );
+  }
+  const { multicall3 } = await verifyRpc(def.rpcUrl, def.chainId).catch((e: Error) => {
+    throw new SendError(e.message);
+  });
+  await saveCustomNetwork({ ...def, multicall3, addedAt: Date.now(), addedBy });
 }
 
 async function ownAddresses(): Promise<Address[]> {
@@ -145,9 +199,90 @@ const handlers: Handlers = {
       const current = getNetwork((await getPrefs()).chainId);
       if (!next.showTestnets && current.testnet) next.chainId = NETWORKS[0]!.chainId;
     }
+    if (patch.onlineLookup !== undefined) next.onlineLookup = Boolean(patch.onlineLookup);
     await updatePrefs(next);
     if (next.chainId !== undefined) await notifyChainChanged(next.chainId);
     await touch();
+    return walletState();
+  },
+
+  'account:rename': async ({ address, name }) => {
+    const own = await ownAddresses();
+    const match = own.find((a) => sameAddress(a, address));
+    if (!match) throw new Error('Unknown account');
+    const clean = cleanName(name, 24);
+    const { accountNames } = await getPrefs();
+    const next = { ...accountNames };
+    if (clean) next[match] = clean;
+    else delete next[match];
+    await updatePrefs({ accountNames: next });
+    return walletState();
+  },
+
+  'network:add': async (input) => {
+    await addNetwork(input, 'user');
+    return walletState();
+  },
+
+  'network:remove': async ({ chainId }) => {
+    if (isBuiltin(chainId)) throw new Error('Built-in networks cannot be removed');
+    await removeCustomNetwork(chainId);
+    const prefs = await getPrefs();
+    if (prefs.chainId === chainId) {
+      await updatePrefs({ chainId: NETWORKS[0]!.chainId });
+      await notifyChainChanged(NETWORKS[0]!.chainId);
+    }
+    return walletState();
+  },
+
+  'network:setRpc': async ({ chainId, rpcUrl }) => {
+    if (rpcUrl === null) {
+      await setRpcOverride(chainId, null);
+      return walletState();
+    }
+    let url: string;
+    try {
+      url = parseRpcUrl(rpcUrl);
+    } catch (e) {
+      throw new SendError((e as Error).message);
+    }
+    await verifyRpc(url, chainId).catch((e: Error) => {
+      throw new SendError(e.message);
+    });
+    await setRpcOverride(chainId, url);
+    return walletState();
+  },
+
+  'decoder:status': async () => {
+    await ensureSelectorDb();
+    let generatedAt: string | null = null;
+    if (hasSelectorDb()) {
+      try {
+        const meta = (await (
+          await fetch(chrome.runtime.getURL('data/selectors.meta.json'))
+        ).json()) as {
+          generatedAt?: string;
+        };
+        generatedAt = meta.generatedAt ?? null;
+      } catch {
+        generatedAt = null;
+      }
+    }
+    return {
+      source: hasSelectorDb() ? 'database' : 'builtin',
+      selectors: selectorCount(),
+      generatedAt,
+    };
+  },
+
+  'wallet:resetWithPhrase': async ({ mnemonic, password }) => {
+    // Build the new keyring first: a typo in the phrase or a weak password must not wipe anything.
+    const { keyring, vault } = await Keyring.create(password, mnemonic);
+    await lock();
+    await clearWalletData();
+    await setStoredVault(vault);
+    await setUnlocked(keyring);
+    await updatePrefs({ selectedAddress: keyring.getAccounts()[0]!.address });
     return walletState();
   },
 
@@ -192,7 +327,7 @@ const handlers: Handlers = {
 
   'approval:resolve': async ({ id, approved, accounts }) => {
     if (!approved) {
-      settleApproval(id, false);
+      await settleApproval(id, false);
       return null;
     }
     const view = nextApproval();
@@ -201,9 +336,9 @@ const handlers: Handlers = {
       const own = await ownAddresses();
       const picked = (accounts ?? []).filter((a) => own.some((o) => sameAddress(o, a)));
       if (picked.length === 0) throw new Error('Select at least one account');
-      settleApproval(id, true, { accounts: picked });
+      await settleApproval(id, true, { accounts: picked });
     } else {
-      settleApproval(id, true);
+      await settleApproval(id, true);
     }
     return null;
   },
@@ -240,13 +375,15 @@ chrome.runtime.onMessage.addListener((msg: UiRequest, sender, sendResponse) => {
   }
 
   void touch();
-  handler(msg.params).then(
-    (result) => sendResponse({ ok: true, result } satisfies UiResponse),
-    (e: unknown) => {
-      if (!(e instanceof VaultError || e instanceof SendError)) console.error(msg.method, e);
-      sendResponse({ ok: false, error: userMessage(e) } satisfies UiResponse);
-    },
-  );
+  registryReady
+    .then(() => handler(msg.params))
+    .then(
+      (result) => sendResponse({ ok: true, result } satisfies UiResponse),
+      (e: unknown) => {
+        if (!(e instanceof VaultError || e instanceof SendError)) console.error(msg.method, e);
+        sendResponse({ ok: false, error: userMessage(e) } satisfies UiResponse);
+      },
+    );
   return true; // async response
 });
 
@@ -260,6 +397,6 @@ chrome.runtime.onMessage.addListener((msg: ProviderMessage, sender, sendResponse
   if (!msg.request || typeof msg.request.method !== 'string') return false;
 
   void trackTab(sender.tab!.id!, origin);
-  void handleProviderRequest(origin, msg.request).then(sendResponse);
+  void registryReady.then(() => handleProviderRequest(origin, msg.request)).then(sendResponse);
   return true;
 });

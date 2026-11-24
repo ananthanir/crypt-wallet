@@ -10,7 +10,7 @@ import {
 } from '@ananth-wallet/decoder';
 import { listedToken } from '@ananth-wallet/networks/listed-tokens';
 import { erc20Abi, getAddress, parseAbi, type Address } from 'viem';
-import { publicClient } from './rpc';
+import { multicallCompat, publicClient } from './rpc';
 import { cleanLabel, tokensFor } from './tokens';
 
 const tokenCache = new Map<string, TokenInfo | null>();
@@ -30,17 +30,14 @@ async function readToken(chainId: number, address: Address): Promise<TokenInfo |
   const snapshot = listedToken(chainId, address);
   if (snapshot) return { kind: 'erc20', symbol: snapshot.symbol, decimals: snapshot.decimals };
 
-  const client = publicClient(chainId);
-  const [decimals, symbol, is721, is1155, name] = await client.multicall({
-    allowFailure: true,
-    contracts: [
-      { address, abi: erc20Abi, functionName: 'decimals' },
-      { address, abi: erc20Abi, functionName: 'symbol' },
-      { address, abi: erc165Abi, functionName: 'supportsInterface', args: [ERC721_ID] },
-      { address, abi: erc165Abi, functionName: 'supportsInterface', args: [ERC1155_ID] },
-      { address, abi: erc165Abi, functionName: 'name' },
-    ],
-  });
+  type R<T> = { status: 'success'; result: T } | { status: 'failure'; error: unknown };
+  const [decimals, symbol, is721, is1155, name] = (await multicallCompat(chainId, [
+    { address, abi: erc20Abi, functionName: 'decimals' },
+    { address, abi: erc20Abi, functionName: 'symbol' },
+    { address, abi: erc165Abi, functionName: 'supportsInterface', args: [ERC721_ID] },
+    { address, abi: erc165Abi, functionName: 'supportsInterface', args: [ERC1155_ID] },
+    { address, abi: erc165Abi, functionName: 'name' },
+  ])) as [R<number>, R<string>, R<boolean>, R<boolean>, R<string>];
   const nftName = name.status === 'success' ? cleanLabel(name.result, 40) : 'NFT collection';
   if (is721.status === 'success' && is721.result)
     return { kind: 'nft', standard: 'erc721', name: nftName };

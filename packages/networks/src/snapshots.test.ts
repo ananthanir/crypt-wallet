@@ -10,6 +10,7 @@ describe('chain snapshot', () => {
     });
     expect(lookupKnownChain(8453)?.name).toMatch(/Base/);
     expect(lookupKnownChain(11155111)?.testnet).toBe(true);
+    expect(lookupKnownChain(100)?.testnet).toBe(false); // Gnosis lists a faucet but is a mainnet
     expect(lookupKnownChain(987654321987)).toBeNull();
     expect(JSON.stringify(lookupKnownChain(1))).not.toMatch(/rpc/i);
   });

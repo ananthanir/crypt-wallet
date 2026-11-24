@@ -2,7 +2,7 @@
  * Send flow: prepare (validate + estimate) → user reviews the exact transaction → confirm (sign + send).
  * The background signs exactly what was prepared and shown; the UI only refers to it by id.
  */
-import { getNetwork } from '@ananth-wallet/networks';
+import { network as getNetwork } from './network-registry';
 import {
   createWalletClient,
   encodeFunctionData,

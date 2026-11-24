@@ -13,7 +13,7 @@ import type {
   Warning as DecoderWarning,
 } from '@ananth-wallet/decoder';
 import type { Address, Hex } from 'viem';
-import type { Token } from '@ananth-wallet/networks';
+import type { NetworkInfo, Token } from '@ananth-wallet/networks';
 
 export type MotionPref = 'minimal' | 'off';
 
@@ -23,6 +23,29 @@ export interface Prefs {
   motion: MotionPref;
   autoLockMinutes: number;
   showTestnets: boolean;
+  /**
+   * Ask the Sourcify signature API about function selectors the offline database doesn't
+   * know. Sends only the 4-byte selector. Off by default.
+   */
+  onlineLookup: boolean;
+  /** Custom account names, by checksummed address. */
+  accountNames: Record<string, string>;
+}
+
+export interface NetworkFormInput {
+  chainId: string;
+  name: string;
+  rpcUrl: string;
+  symbol: string;
+  decimals?: string;
+  explorerUrl?: string;
+  testnet?: boolean;
+}
+
+export interface DecoderStatus {
+  source: 'database' | 'builtin';
+  selectors: number;
+  generatedAt: string | null;
 }
 
 export interface AccountInfo {
@@ -37,6 +60,8 @@ export interface WalletState {
   /** Empty while locked. */
   accounts: AccountInfo[];
   prefs: Prefs;
+  /** Built-in and custom networks. */
+  networks: NetworkInfo[];
 }
 
 export interface TokenBalance {
@@ -140,6 +165,21 @@ export interface TxApproval {
 export type ApprovalView =
   | { id: string; type: 'connect'; origin: string }
   | { id: string; type: 'switchChain'; origin: string; chainId: number; fromChainId: number }
+  | {
+      id: string;
+      type: 'addChain';
+      origin: string;
+      network: {
+        chainId: number;
+        name: string;
+        rpcUrl: string;
+        nativeCurrency: { name: string; symbol: string; decimals: number };
+        explorerUrl: string | null;
+      };
+      /** Name from the bundled chain list, to spot a dapp mislabelling a chain. */
+      knownName: string | null;
+      warnings: Warning[];
+    }
   | { id: string; type: 'transaction'; origin: string; tx: TxApproval }
   | {
       id: string;
@@ -186,9 +226,18 @@ export interface Api {
   'account:select': { params: { address: Address }; result: WalletState };
   'network:select': { params: { chainId: number }; result: WalletState };
   'prefs:update': {
-    params: Partial<Pick<Prefs, 'motion' | 'autoLockMinutes' | 'showTestnets'>>;
+    params: Partial<Pick<Prefs, 'motion' | 'autoLockMinutes' | 'showTestnets' | 'onlineLookup'>>;
     result: WalletState;
   };
+  'account:rename': { params: { address: Address; name: string }; result: WalletState };
+  /** Verifies the RPC answers with the right chain ID before saving. */
+  'network:add': { params: NetworkFormInput; result: WalletState };
+  'network:remove': { params: { chainId: number }; result: WalletState };
+  /** Use your own RPC for a built-in network (null = back to the defaults). */
+  'network:setRpc': { params: { chainId: number; rpcUrl: string | null }; result: WalletState };
+  'decoder:status': { params: null; result: DecoderStatus };
+  /** Forgot password: replace the vault with one imported from the recovery phrase. */
+  'wallet:resetWithPhrase': { params: { mnemonic: string; password: string }; result: WalletState };
   'balances:get': { params: { chainId: number; address: Address }; result: Balances };
   'token:lookup': { params: { chainId: number; address: string }; result: Token };
   /** Re-reads symbol/decimals on-chain; never trusts caller-supplied token metadata. */

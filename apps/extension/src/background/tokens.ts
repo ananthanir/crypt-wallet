@@ -1,7 +1,7 @@
 import { defaultTokens, type Token } from '@ananth-wallet/networks';
 import { erc20Abi, getAddress, isAddress, type Address } from 'viem';
 import type { Balances } from '../shared/messages';
-import { publicClient } from './rpc';
+import { multicallCompat, publicClient } from './rpc';
 import { getCustomTokens, sameAddress, setCustomTokens } from './store';
 
 /**
@@ -49,19 +49,19 @@ export async function lookupToken(chainId: number, input: string): Promise<Token
   const client = publicClient(chainId);
   const code = await client.getCode({ address });
   if (!code || code === '0x') throw new Error('No contract at this address on this network');
-  let symbol: string, name: string, decimals: number;
-  try {
-    [symbol, name, decimals] = await client.multicall({
-      allowFailure: false,
-      contracts: [
-        { address, abi: erc20Abi, functionName: 'symbol' },
-        { address, abi: erc20Abi, functionName: 'name' },
-        { address, abi: erc20Abi, functionName: 'decimals' },
-      ],
-    });
-  } catch {
+  const results = await multicallCompat(chainId, [
+    { address, abi: erc20Abi, functionName: 'symbol' },
+    { address, abi: erc20Abi, functionName: 'name' },
+    { address, abi: erc20Abi, functionName: 'decimals' },
+  ]);
+  if (results.some((r) => r.status !== 'success')) {
     throw new Error('This contract does not look like an ERC-20 token');
   }
+  const [symbol, name, decimals] = results.map((r) => (r as { result: unknown }).result) as [
+    string,
+    string,
+    number,
+  ];
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
     throw new Error('Token reports invalid decimals');
   }
@@ -98,15 +98,15 @@ export async function getBalances(chainId: number, address: Address): Promise<Ba
   const [native, results] = await Promise.all([
     client.getBalance({ address }),
     tokens.length
-      ? client.multicall({
-          allowFailure: true,
-          contracts: tokens.map((t) => ({
+      ? multicallCompat(
+          chainId,
+          tokens.map((t) => ({
             address: t.address,
             abi: erc20Abi,
             functionName: 'balanceOf' as const,
             args: [address] as const,
           })),
-        })
+        )
       : Promise.resolve([]),
   ]);
   return {

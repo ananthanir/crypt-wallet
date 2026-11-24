@@ -7,6 +7,7 @@ import {
   collectAddresses,
   decodePersonalMessage,
   decodeTransaction,
+  decodeWithSignatures,
   describePersonalMessage,
   describeTransaction,
   describeTypedData,
@@ -20,7 +21,7 @@ import {
   type DecodeResult,
   type Warning,
 } from '@ananth-wallet/decoder';
-import { getNetwork } from '@ananth-wallet/networks';
+import { network as getNetwork } from './network-registry';
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 import { publicActionsL2 } from 'viem/op-stack';
 import { RpcErrors } from '../shared/provider-protocol';
@@ -28,11 +29,12 @@ import { requestApproval } from './approvals';
 import { getSite } from './permissions';
 import { labelAll, makeResolver } from './resolve';
 import { ensureSelectorDb } from './selector-db';
+import { lookupSignaturesOnline } from './online-lookup';
 import { fail, paramsArray } from './rpc-errors';
 import { publicClient } from './rpc';
 import { shortError, signAndSend } from './send';
 import { getKeyring, requireKeyring } from './session';
-import { addActivity, getPrefs, sameAddress } from './store';
+import { accountName, addActivity, getPrefs, sameAddress } from './store';
 
 /** The account must be one this site was given access to. Works while locked. */
 async function requirePermittedAccount(origin: string, from: unknown): Promise<Address> {
@@ -50,8 +52,12 @@ async function requirePermittedAccount(origin: string, from: unknown): Promise<A
 /** Your accounts with names, for labels. Falls back to the site's accounts while locked. */
 async function ownAccounts(origin: string) {
   const k = await getKeyring();
-  if (k)
-    return k.getAccounts().map((a) => ({ address: a.address, name: `Account ${a.index + 1}` }));
+  if (k) {
+    const prefs = await getPrefs();
+    return k
+      .getAccounts()
+      .map((a) => ({ address: a.address, name: accountName(prefs, a.address, a.index) }));
+  }
   return ((await getSite(origin))?.accounts ?? []).map((address) => ({
     address,
     name: 'Your account',
@@ -166,7 +172,25 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
 
   const resolver = makeResolver(chainId, await ownAccounts(origin));
   if (data) await ensureSelectorDb();
-  const decoded = decodeTransaction({ chainId, to, data });
+  let decoded = decodeTransaction({ chainId, to, data });
+  if (
+    decoded.kind === 'unknown' &&
+    decoded.selector &&
+    data &&
+    to &&
+    (await getPrefs()).onlineLookup
+  ) {
+    const online = decodeWithSignatures(
+      chainId,
+      to,
+      data,
+      await lookupSignaturesOnline(decoded.selector),
+    );
+    if (online) {
+      decoded = { kind: 'call', call: online };
+      extraWarnings.push({ level: 'info', message: 'Function name looked up online (Sourcify).' });
+    }
+  }
   const { summary, warnings } = await describeTransaction(
     decoded,
     { chainId, from, value, native: net.nativeCurrency },
@@ -175,54 +199,59 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   );
   const labels = await labelAll(resolver, [from, ...(to ? [to] : []), ...allAddresses(decoded)]);
 
-  await requestApproval({
-    type: 'transaction',
-    origin,
-    tx: {
-      chainId,
-      from,
-      to,
-      value: value.toString(),
-      data,
-      gas: gas.toString(),
-      maxFeePerGas: fees.maxFeePerGas.toString(),
-      maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
-      maxFee: maxFee.toString(),
-      l1Fee: l1Fee?.toString() ?? null,
-      summary,
-      warnings: sortWarnings([...extraWarnings, ...warnings]),
-      decoded,
-      labels,
+  // Signing and broadcasting run as part of "Confirm", so a failure (e.g. insufficient
+  // funds, nonce too low) shows in the approval window, not only in the dapp.
+  return requestApproval(
+    {
+      type: 'transaction',
+      origin,
+      tx: {
+        chainId,
+        from,
+        to,
+        value: value.toString(),
+        data,
+        gas: gas.toString(),
+        maxFeePerGas: fees.maxFeePerGas.toString(),
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+        maxFee: maxFee.toString(),
+        l1Fee: l1Fee?.toString() ?? null,
+        summary,
+        warnings: sortWarnings([...extraWarnings, ...warnings]),
+        decoded,
+        labels,
+      },
     },
-  });
-
-  const hash = await signAndSend({
-    chainId,
-    from,
-    to,
-    value: value.toString(),
-    data,
-    gas: gas.toString(),
-    maxFeePerGas: fees.maxFeePerGas.toString(),
-    maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
-  });
-  await addActivity({
-    hash,
-    chainId,
-    from,
-    recipient: to ?? from,
-    asset: {
-      symbol: net.nativeCurrency.symbol,
-      decimals: net.nativeCurrency.decimals,
-      address: null,
+    async () => {
+      const hash = await signAndSend({
+        chainId,
+        from,
+        to,
+        value: value.toString(),
+        data,
+        gas: gas.toString(),
+        maxFeePerGas: fees.maxFeePerGas.toString(),
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+      });
+      await addActivity({
+        hash,
+        chainId,
+        from,
+        recipient: to ?? from,
+        asset: {
+          symbol: net.nativeCurrency.symbol,
+          decimals: net.nativeCurrency.decimals,
+          address: null,
+        },
+        amount: value.toString(),
+        status: 'pending',
+        createdAt: Date.now(),
+        summary,
+        origin,
+      });
+      return hash;
     },
-    amount: value.toString(),
-    status: 'pending',
-    createdAt: Date.now(),
-    summary,
-    origin,
-  });
-  return hash;
+  );
 }
 
 export async function personalSign(origin: string, params: unknown): Promise<Hex> {
@@ -243,20 +272,21 @@ export async function personalSign(origin: string, params: unknown): Promise<Hex
   const { summary, warnings, siwe } = describePersonalMessage(msg, { origin, from, chainId });
   const labels = await labelAll(makeResolver(chainId, await ownAccounts(origin)), [from]);
 
-  await requestApproval({
-    type: 'signMessage',
-    origin,
-    from,
-    chainId,
-    text: msg.text,
-    raw: msg.raw,
-    summary,
-    warnings: sortWarnings(warnings),
-    siwe,
-    labels,
-  });
-  const signer = (await requireKeyring()).getSigner(from);
-  return signer.signMessage({ message: { raw: msg.raw } });
+  return requestApproval(
+    {
+      type: 'signMessage',
+      origin,
+      from,
+      chainId,
+      text: msg.text,
+      raw: msg.raw,
+      summary,
+      warnings: sortWarnings(warnings),
+      siwe,
+      labels,
+    },
+    async () => (await requireKeyring()).getSigner(from).signMessage({ message: { raw: msg.raw } }),
+  );
 }
 
 export async function signTypedData(origin: string, params: unknown): Promise<Hex> {
@@ -294,18 +324,19 @@ export async function signTypedData(origin: string, params: unknown): Promise<He
     typeof td!.domain.verifyingContract === 'string' ? [td!.domain.verifyingContract] : [];
   const labels = await labelAll(resolver, [from, ...verifying, ...collectAddresses(fields)]);
 
-  await requestApproval({
-    type: 'signTypedData',
-    origin,
-    from,
-    chainId,
-    primaryType: td!.primaryType,
-    domain,
-    fields,
-    summary,
-    warnings: sortWarnings(warnings),
-    labels,
-  });
-  const signer = (await requireKeyring()).getSigner(from);
-  return signer.signTypedData(toViemTypedData(td!));
+  return requestApproval(
+    {
+      type: 'signTypedData',
+      origin,
+      from,
+      chainId,
+      primaryType: td!.primaryType,
+      domain,
+      fields,
+      summary,
+      warnings: sortWarnings(warnings),
+      labels,
+    },
+    async () => (await requireKeyring()).getSigner(from).signTypedData(toViemTypedData(td!)),
+  );
 }

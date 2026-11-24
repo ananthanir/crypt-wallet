@@ -21,7 +21,28 @@ export const DEFAULT_PREFS: Prefs = {
   motion: 'minimal',
   autoLockMinutes: 15,
   showTestnets: false,
+  onlineLookup: false,
+  accountNames: {},
 };
+
+/** The user's name for an account, or "Account N". */
+export function accountName(prefs: Prefs, address: string, index: number): string {
+  const key = Object.keys(prefs.accountNames).find((k) => sameAddress(k, address));
+  return (key && prefs.accountNames[key]) || `Account ${index + 1}`;
+}
+
+/**
+ * Forget everything tied to the old wallet before replacing it (forgot-password reset):
+ * site permissions, activity and session. Networks, tokens and preferences stay.
+ */
+export async function clearWalletData(): Promise<void> {
+  await chrome.storage.local.remove([K.activity, 'sitePermissions']);
+  const prefs = await getPrefs();
+  await chrome.storage.local.set({
+    [K.prefs]: { ...prefs, selectedAddress: null, accountNames: {} },
+  });
+  await clearSessionKey();
+}
 
 const MAX_ACTIVITY = 200;
 

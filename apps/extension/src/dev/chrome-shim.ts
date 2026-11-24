@@ -7,9 +7,20 @@
 type Sender = chrome.runtime.MessageSender;
 type Listener = (msg: unknown, sender: Sender, send: (r: unknown) => void) => boolean | void;
 
-function area() {
+type ChangeListener = (
+  changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,
+  area: string,
+) => void;
+const changeListeners: ChangeListener[] = [];
+
+/** Like chrome.storage, fires onChanged (async) after every write or removal. */
+function area(name: 'local' | 'session') {
   const data = new Map<string, unknown>();
   const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
+  const emit = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => {
+    if (Object.keys(changes).length === 0) return;
+    setTimeout(() => changeListeners.forEach((l) => l(changes, name)), 0);
+  };
   return {
     async get(keys: string | string[] | null) {
       const list = keys === null ? [...data.keys()] : Array.isArray(keys) ? keys : [keys];
@@ -18,10 +29,20 @@ function area() {
       return out;
     },
     async set(items: Record<string, unknown>) {
-      for (const [k, v] of Object.entries(items)) data.set(k, clone(v));
+      const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+      for (const [k, v] of Object.entries(items)) {
+        changes[k] = { oldValue: clone(data.get(k)), newValue: clone(v) };
+        data.set(k, clone(v));
+      }
+      emit(changes);
     },
     async remove(keys: string | string[]) {
-      for (const k of Array.isArray(keys) ? keys : [keys]) data.delete(k);
+      const changes: Record<string, { oldValue?: unknown }> = {};
+      for (const k of Array.isArray(keys) ? keys : [keys]) {
+        if (data.has(k)) changes[k] = { oldValue: clone(data.get(k)) };
+        data.delete(k);
+      }
+      emit(changes);
     },
     async setAccessLevel() {},
   };
@@ -92,7 +113,17 @@ const shim = {
     },
     onRemoved: { addListener: (l: (id: number) => void) => windowRemovedListeners.push(l) },
   },
-  storage: { local: area(), session: area() },
+  storage: {
+    local: area('local'),
+    session: area('session'),
+    onChanged: {
+      addListener: (l: ChangeListener) => changeListeners.push(l),
+      removeListener: (l: ChangeListener) => {
+        const i = changeListeners.indexOf(l);
+        if (i >= 0) changeListeners.splice(i, 1);
+      },
+    },
+  },
   alarms: {
     async create(name: string, info: { delayInMinutes: number }) {
       clearTimeout(alarms.get(name));

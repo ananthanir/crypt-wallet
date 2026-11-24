@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Banner, Button, Field, Input, Screen } from '../ui';
 import { useAction, useLoader, useWallet } from '../wallet';
+import { ManageNetworks } from './ManageNetworks';
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const { state, run } = useWallet();
   const { prefs } = state;
   const { error, act } = useAction();
+  const [view, setView] = useState<'main' | 'networks'>('main');
+
+  if (view === 'networks') return <ManageNetworks onBack={() => setView('main')} />;
 
   return (
     <Screen
@@ -64,10 +68,51 @@ export function Settings({ onBack }: { onBack: () => void }) {
         Show test networks
       </label>
 
+      <Button variant="secondary" className="self-start" onClick={() => setView('networks')}>
+        Networks and RPCs…
+      </Button>
+
+      <Decoding />
+
       <ConnectedSites />
 
       <RevealPhrase />
     </Screen>
+  );
+}
+
+function Decoding() {
+  const { state, run } = useWallet();
+  const status = useLoader(() => run('decoder:status', null), 'decoder');
+  const { error, act } = useAction();
+  const s = status.data;
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className="text-sm font-medium">Transaction decoding</h2>
+      <p className="text-xs text-muted">
+        {!s
+          ? 'Checking…'
+          : s.source === 'database'
+            ? `Offline database: ${s.selectors.toLocaleString('en-US')} known functions${s.generatedAt ? `, built ${s.generatedAt.slice(0, 10)}` : ''}.`
+            : `Offline database not installed: using ${s.selectors} built-in functions. Run "pnpm data:selectors" and rebuild.`}
+      </p>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={state.prefs.onlineLookup}
+          onChange={(e) => void act(() => run('prefs:update', { onlineLookup: e.target.checked }))}
+        />
+        <span>
+          Look up unknown functions online
+          <span className="block text-xs text-muted">
+            Only when the offline database has no match. Sends the 4-byte function ID (not your
+            address or the transaction) to Sourcify.
+          </span>
+        </span>
+      </label>
+      {error && <Banner tone="danger">{error}</Banner>}
+    </section>
   );
 }
 

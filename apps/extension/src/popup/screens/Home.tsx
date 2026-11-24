@@ -1,10 +1,12 @@
-import { explorerTxUrl, getNetwork, NETWORKS } from '@ananth-wallet/networks';
+import { explorerLink } from '@ananth-wallet/networks';
+import { useNetwork, useNetworks } from '../../shared/networks-context';
 import { useEffect, useState } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
 import type { AccountInfo, Asset, TxRecord } from '../../shared/messages';
-import { Banner, Button, CopyButton, Placeholder, Screen } from '../ui';
+import { Banner, Button, CopyButton, Input, Placeholder, Screen } from '../ui';
 import { useAction, useLoader, useWallet } from '../wallet';
 import { AddToken } from './AddToken';
+import { ManageNetworks } from './ManageNetworks';
 import { Receive } from './Receive';
 import { Send } from './Send';
 import { Settings } from './Settings';
@@ -16,7 +18,8 @@ type View =
   | { name: 'settings' }
   | { name: 'addToken' }
   | { name: 'accounts' }
-  | { name: 'networks' };
+  | { name: 'networks' }
+  | { name: 'manageNetworks' };
 
 const REFRESH_MS = 20_000;
 
@@ -36,7 +39,9 @@ export function Home() {
     case 'accounts':
       return <Accounts onBack={back} />;
     case 'networks':
-      return <Networks onBack={back} />;
+      return <Networks onBack={back} onManage={() => setView({ name: 'manageNetworks' })} />;
+    case 'manageNetworks':
+      return <ManageNetworks onBack={() => setView({ name: 'networks' })} />;
     case 'main':
       return <Main go={setView} />;
   }
@@ -52,7 +57,7 @@ function useSelected(): { account: AccountInfo; chainId: number } {
 function Main({ go }: { go: (v: View) => void }) {
   const { run } = useWallet();
   const { account, chainId } = useSelected();
-  const net = getNetwork(chainId);
+  const net = useNetwork(chainId);
   const [tab, setTab] = useState<'tokens' | 'activity'>('tokens');
 
   const balances = useLoader(
@@ -219,7 +224,8 @@ function Activity({ chainId, address }: { chainId: number; address: AccountInfo[
 }
 
 function ActivityRow({ r }: { r: TxRecord }) {
-  const url = explorerTxUrl(r.chainId, r.hash);
+  const net = useNetwork(r.chainId);
+  const url = explorerLink(net.explorerUrl, 'tx', r.hash);
   const status = {
     pending: <span className="text-warning">Pending</span>,
     confirmed: <span className="text-ok">Confirmed</span>,
@@ -301,6 +307,7 @@ function Accounts({ onBack }: { onBack: () => void }) {
                 </span>
                 <span className="font-mono text-xs text-muted">{shortAddress(a.address)}</span>
               </button>
+              <RenameButton address={a.address} name={a.name} />
               <CopyButton text={a.address} />
             </li>
           );
@@ -310,10 +317,57 @@ function Accounts({ onBack }: { onBack: () => void }) {
   );
 }
 
-function Networks({ onBack }: { onBack: () => void }) {
+function RenameButton({ address, name }: { address: AccountInfo['address']; name: string }) {
+  const { run } = useWallet();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const { busy, error, act } = useAction();
+  if (!editing) {
+    return (
+      <Button
+        variant="ghost"
+        className="h-8 px-2 text-xs"
+        aria-label={`Rename ${name}`}
+        onClick={() => {
+          setValue(name);
+          setEditing(true);
+        }}
+      >
+        Rename
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act(async () => {
+          await run('account:rename', { address, name: value });
+          setEditing(false);
+        });
+      }}
+    >
+      <Input
+        autoFocus
+        maxLength={24}
+        className="h-8 w-28 text-xs"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="Account name"
+        title={error ?? undefined}
+      />
+      <Button type="submit" className="h-8 px-2 text-xs" disabled={busy}>
+        Save
+      </Button>
+    </form>
+  );
+}
+
+function Networks({ onBack, onManage }: { onBack: () => void; onManage: () => void }) {
   const { state, run } = useWallet();
   const { error, act } = useAction();
-  const list = NETWORKS.filter((n) => state.prefs.showTestnets || !n.testnet);
+  const list = useNetworks().filter((n) => state.prefs.showTestnets || !n.testnet);
   return (
     <Screen title="Network" onBack={onBack}>
       {error && <Banner tone="danger">{error}</Banner>}
@@ -343,6 +397,9 @@ function Networks({ onBack }: { onBack: () => void }) {
       {!state.prefs.showTestnets && (
         <p className="pt-4 text-xs text-muted">Testnets can be shown in Settings.</p>
       )}
+      <Button variant="ghost" className="mt-2 self-start" onClick={onManage}>
+        Add or manage networks…
+      </Button>
     </Screen>
   );
 }

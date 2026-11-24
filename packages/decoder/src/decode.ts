@@ -9,6 +9,7 @@ import {
   decodeAbiParameters,
   encodeAbiParameters,
   getAddress,
+  parseAbiItem,
   size,
   slice,
   toFunctionSelector,
@@ -134,6 +135,45 @@ export function decodeCall(chainId: number, to: string, data: Hex, depth = 0): D
   }
 
   if (call && depth < MAX_DEPTH) expandNested(chainId, call, depth);
+  return call;
+}
+
+/**
+ * Try signatures from an outside source (e.g. an online lookup) against the calldata.
+ * Same strict rule as the selector index: a candidate counts only if it re-encodes exactly.
+ */
+export function decodeWithSignatures(
+  chainId: number,
+  to: string,
+  data: Hex,
+  signatures: readonly string[],
+): DecodedCall | null {
+  if (size(data) < 4) return null;
+  const target = getAddress(to);
+  const selector = slice(data, 0, 4).toLowerCase() as Hex;
+  const matches: Match[] = [];
+  for (const sig of signatures) {
+    let item: AbiFunction;
+    try {
+      item = parseAbiItem(`function ${sig}`) as AbiFunction;
+    } catch {
+      continue;
+    }
+    if (toFunctionSelector(item) !== selector) continue; // never trust a source's selector claim
+    const m = tryDecode(item, data, false);
+    if (m) matches.push(m);
+  }
+  if (matches.length === 0) return null;
+  const [best, ...rest] = matches;
+  const call = build(
+    target,
+    selector,
+    best!,
+    'guessed',
+    findKnownContract(chainId, target)?.name ?? null,
+    rest.map((r) => toFunctionSignature(r.item)),
+  );
+  expandNested(chainId, call, 0);
   return call;
 }
 

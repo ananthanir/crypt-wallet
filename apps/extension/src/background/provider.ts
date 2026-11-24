@@ -2,7 +2,10 @@
  * EIP-1193 request handling for web pages. Every request arrives from a content script with
  * the page's origin as reported by Chrome (never as claimed by the page).
  */
-import { getNetwork, NETWORKS } from '@ananth-wallet/networks';
+import { parseNetworkInput } from '@ananth-wallet/networks';
+import type { Warning } from '@ananth-wallet/decoder';
+import { findNetwork, network as getNetwork, saveCustomNetwork } from './network-registry';
+import { publicClient, verifyRpc } from './rpc';
 import { lookupKnownChain } from '@ananth-wallet/networks/known-chains';
 import { hexToNumber, isHex, numberToHex, type Address } from 'viem';
 import { RpcErrors, type RpcRequest, type RpcResponse } from '../shared/provider-protocol';
@@ -11,7 +14,6 @@ import { personalSign, sendTransaction, signTypedData } from './dapp-sign';
 import { notifyAccountsChanged, notifyChainChanged } from './events';
 import { accountsForOrigin, getSite, grantSite, revokeSite } from './permissions';
 import { fail, paramsArray, RpcFailure } from './rpc-errors';
-import { publicClient } from './rpc';
 import { SendError } from './send';
 import { getPrefs, getStoredVault, updatePrefs } from './store';
 
@@ -87,7 +89,7 @@ async function connect(origin: string, alwaysPrompt: boolean): Promise<Address[]
 async function switchChain(origin: string, chainId: number): Promise<null> {
   const { chainId: current } = await getPrefs();
   if (chainId === current) return null;
-  if (!NETWORKS.some((n) => n.chainId === chainId)) {
+  if (!findNetwork(chainId)) {
     const known = lookupKnownChain(chainId);
     fail({
       ...RpcErrors.unrecognizedChain(numberToHex(chainId)),
@@ -100,6 +102,114 @@ async function switchChain(origin: string, chainId: number): Promise<null> {
   }
   if (hasPending((v) => v.type === 'switchChain' && v.origin === origin)) fail(RpcErrors.pending());
   await requestApproval({ type: 'switchChain', origin, chainId, fromChainId: current });
+  await updatePrefs({ chainId });
+  await notifyChainChanged(chainId);
+  return null;
+}
+
+/**
+ * EIP-3085 wallet_addEthereumChain for a chain the wallet doesn't have yet. The site's
+ * metadata is untrusted: the RPC must answer with the right chain ID, and name/currency are
+ * compared with the bundled chain list so a mislabelled chain is flagged.
+ */
+async function addChain(
+  origin: string,
+  chainId: number,
+  arg: Record<string, unknown>,
+): Promise<null> {
+  if (hasPending((v) => v.type === 'addChain' && v.origin === origin)) fail(RpcErrors.pending());
+  const currency = (arg.nativeCurrency ?? {}) as Record<string, unknown>;
+  const rpcUrls = (Array.isArray(arg.rpcUrls) ? arg.rpcUrls : []).slice(0, 3);
+  const explorer = Array.isArray(arg.blockExplorerUrls) ? arg.blockExplorerUrls[0] : undefined;
+  if (rpcUrls.length === 0) fail(RpcErrors.invalidParams('rpcUrls must contain at least one URL'));
+
+  // Pick the first RPC that is https (sites may not point the wallet at your local machine)
+  // and really serves this chain.
+  let def: ReturnType<typeof parseNetworkInput> | null = null;
+  let multicall3 = false;
+  let lastError = 'No usable RPC URL';
+  for (const rpcUrl of rpcUrls) {
+    try {
+      const candidate = parseNetworkInput({
+        chainId,
+        name: arg.chainName,
+        rpcUrl,
+        symbol: currency.symbol,
+        decimals: currency.decimals,
+        currencyName: currency.name,
+        explorerUrl: explorer,
+      });
+      if (!candidate.rpcUrl.startsWith('https://'))
+        throw new Error('Sites may only propose https:// RPCs');
+      ({ multicall3 } = await verifyRpc(candidate.rpcUrl, chainId));
+      def = candidate;
+      break;
+    } catch (e) {
+      lastError = (e as Error).message;
+    }
+  }
+  if (!def) return fail(RpcErrors.invalidParams(`Cannot add chain ${chainId}: ${lastError}`));
+
+  const known = lookupKnownChain(chainId);
+  const warnings: Warning[] = [
+    {
+      level: 'info',
+      message:
+        'The RPC was chosen by this site. Whoever runs it can see your addresses and activity on this network, and could show false data.',
+    },
+  ];
+  if (!known) {
+    warnings.push({
+      level: 'warning',
+      message: `Chain ${chainId} is not in the wallet's list of known chains.`,
+    });
+  } else {
+    if (
+      known.nativeCurrency.symbol &&
+      known.nativeCurrency.symbol.toUpperCase() !== def.nativeCurrency.symbol.toUpperCase()
+    ) {
+      warnings.push({
+        level: 'danger',
+        message: `Chain ${chainId} normally uses ${known.nativeCurrency.symbol}, but this site calls its currency ${def.nativeCurrency.symbol}. A wrong label can make worthless tokens look valuable.`,
+      });
+    }
+    const words = (s: string) =>
+      new Set(
+        s
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length > 2),
+      );
+    const a = words(known.name);
+    if (![...words(def.name)].some((w) => a.has(w))) {
+      warnings.push({
+        level: 'warning',
+        message: `Chain ${chainId} is usually called "${known.name}", not "${def.name}".`,
+      });
+    }
+  }
+
+  await requestApproval({
+    type: 'addChain',
+    origin,
+    network: {
+      chainId,
+      name: def.name,
+      rpcUrl: def.rpcUrl,
+      nativeCurrency: def.nativeCurrency,
+      explorerUrl: def.explorerUrl,
+    },
+    knownName: known?.name ?? null,
+    warnings,
+  });
+  await saveCustomNetwork({
+    ...def,
+    testnet: known?.testnet ?? false,
+    multicall3,
+    addedAt: Date.now(),
+    addedBy: origin,
+  });
+  // EIP-3085 lets the wallet switch after adding; the approval screen says it will.
   await updatePrefs({ chainId });
   await notifyChainChanged(chainId);
   return null;
@@ -134,8 +244,8 @@ async function dispatch(origin: string, { method, params }: RpcRequest): Promise
       return switchChain(origin, parseChainIdParam(params));
     case 'wallet_addEthereumChain': {
       const chainId = parseChainIdParam(params);
-      if (NETWORKS.some((n) => n.chainId === chainId)) return switchChain(origin, chainId);
-      return fail({ code: 4200, message: 'Adding custom networks is not supported yet' });
+      if (findNetwork(chainId)) return switchChain(origin, chainId);
+      return addChain(origin, chainId, paramsArray(params)[0] as Record<string, unknown>);
     }
 
     case 'eth_sendTransaction':

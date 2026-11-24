@@ -1,4 +1,5 @@
-import { defaultTokens, getNetwork, type Token } from '@ananth-wallet/networks';
+import { defaultTokens, type Token } from '@ananth-wallet/networks';
+import { useNetwork } from '../../shared/networks-context';
 import { useState } from 'react';
 import { Banner, Button, Field, FullAddress, Input, Screen } from '../ui';
 import { useAction, useWallet } from '../wallet';
@@ -6,7 +7,7 @@ import { useAction, useWallet } from '../wallet';
 export function AddToken({ onBack }: { onBack: () => void }) {
   const { state, run } = useWallet();
   const chainId = state.prefs.chainId;
-  const net = getNetwork(chainId);
+  const net = useNetwork(chainId);
   const [address, setAddress] = useState('');
   const [found, setFound] = useState<Token | null>(null);
   const { busy, error, act } = useAction();

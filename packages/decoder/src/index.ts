@@ -1,5 +1,5 @@
 export * from './types';
-export { decodeCall, decodeTransaction } from './decode';
+export { decodeCall, decodeTransaction, decodeWithSignatures } from './decode';
 export {
   describeTransaction,
   UNLIMITED_THRESHOLD,

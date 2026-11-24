@@ -156,12 +156,39 @@ function Dapp() {
     },
   };
 
+  /** EIP-3085 params for Gnosis Chain (chain 100), with overrides for negative tests. */
+  const gnosis = (over: Record<string, unknown>) => ({
+    chainId: '0x64',
+    chainName: 'Gnosis',
+    nativeCurrency: { name: 'xDAI', symbol: 'XDAI', decimals: 18 },
+    rpcUrls: ['https://rpc.gnosischain.com'],
+    blockExplorerUrls: ['https://gnosisscan.io'],
+    ...over,
+  });
+
   const buttons: [string, () => Promise<void>][] = [
     ['eth_requestAccounts', req('eth_requestAccounts')],
     ['eth_accounts', req('eth_accounts')],
     ['eth_chainId', req('eth_chainId')],
     ['switch → Base', req('wallet_switchEthereumChain', [{ chainId: '0x2105' }])],
     ['switch → 0x999 (unknown)', req('wallet_switchEthereumChain', [{ chainId: '0x999' }])],
+    ['add chain: Gnosis', req('wallet_addEthereumChain', [gnosis({})])],
+    [
+      'add chain: Gnosis labelled "ETH"',
+      req('wallet_addEthereumChain', [
+        gnosis({ nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }),
+      ]),
+    ],
+    [
+      'add chain: RPC for wrong chain',
+      req('wallet_addEthereumChain', [gnosis({ chainId: '0x99999' })]),
+    ],
+    [
+      'add chain: localhost RPC',
+      req('wallet_addEthereumChain', [
+        gnosis({ chainId: '0x7a69', rpcUrls: ['http://127.0.0.1:8545'] }),
+      ]),
+    ],
     ['eth_blockNumber', req('eth_blockNumber')],
     ['wallet_getPermissions', req('wallet_getPermissions')],
     ['wallet_revokePermissions', req('wallet_revokePermissions', [{ eth_accounts: {} }])],
@@ -245,7 +272,11 @@ function Dapp() {
 
 // `?setup=1`: import the PUBLIC Anvil test wallet and connect this page, to skip clicking
 // through onboarding after every reload. Dev harness only; never ship this.
-if (new URLSearchParams(location.search).has('setup')) {
+// Skipped if a wallet already exists (e.g. after a hot reload that keeps in-memory storage).
+if (
+  new URLSearchParams(location.search).has('setup') &&
+  !(await call('state:get', null)).initialized
+) {
   await call('onboarding:create', {
     mnemonic: 'test test test test test test test test test test test junk',
     password: 'devtest-pass-123',

@@ -2,7 +2,7 @@
  * The approval window: shows dapp requests one at a time. Opened by the background,
  * closes itself when the queue is empty.
  */
-import { getNetwork } from '@ananth-wallet/networks';
+import { NetworksProvider, useNetwork } from '../shared/networks-context';
 import { useCallback, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 import { shortAddress } from '../shared/format';
@@ -10,6 +10,7 @@ import { call, type ApprovalView, type WalletState } from '../shared/messages';
 import { Unlock } from '../popup/screens/Unlock';
 import { Banner, Button, Screen } from '../popup/ui';
 import { useAction } from '../popup/wallet';
+import { Row, useDangerAck, Warnings } from './components';
 import { SignMessageScreen, SignTypedDataScreen, TransactionScreen } from './SignScreens';
 import { SiteHeader } from './SiteHeader';
 
@@ -19,6 +20,7 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
   const [state, setState] = useState<WalletState | null>(null);
   const [view, setView] = useState<ApprovalView | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -51,19 +53,56 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
       </Screen>
     );
   }
+  if (failure) {
+    return (
+      <Screen
+        title="Request failed"
+        footer={
+          <Button
+            className="flex-1"
+            onClick={() => {
+              setFailure(null);
+              void load();
+            }}
+          >
+            Close
+          </Button>
+        }
+      >
+        <Banner tone="danger">{failure}</Banner>
+        <p className="text-sm text-muted">
+          Nothing was sent. The site was told the request failed and can ask again.
+        </p>
+      </Screen>
+    );
+  }
   if (!state || view === undefined || view === null) return null;
-  if (!state.unlocked) return <Unlock onUnlocked={() => void load()} />;
+  if (!state.unlocked) return <Unlock allowReset={false} onUnlocked={() => void load()} />;
 
   const settle = async (approved: boolean, accounts?: Address[]) => {
-    await call('approval:resolve', { id: view.id, approved, accounts });
+    try {
+      await call('approval:resolve', { id: view.id, approved, accounts });
+    } catch (e) {
+      // The request is finished either way; show why it failed instead of silently moving on.
+      setFailure(e instanceof Error ? e.message : String(e));
+      return;
+    }
     await load();
   };
 
+  return (
+    <NetworksProvider value={state.networks}>{renderView(view, state, settle)}</NetworksProvider>
+  );
+}
+
+function renderView(view: ApprovalView, state: WalletState, settle: Settle) {
   switch (view.type) {
     case 'connect':
       return <Connect key={view.id} view={view} state={state} settle={settle} />;
     case 'switchChain':
       return <SwitchChain key={view.id} view={view} settle={settle} />;
+    case 'addChain':
+      return <AddChain key={view.id} view={view} settle={settle} />;
     case 'transaction':
       return <TransactionScreen key={view.id} view={view} settle={settle} />;
     case 'signMessage':
@@ -71,6 +110,69 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
     case 'signTypedData':
       return <SignTypedDataScreen key={view.id} view={view} settle={settle} />;
   }
+}
+
+function AddChain({
+  view,
+  settle,
+}: {
+  view: Extract<ApprovalView, { type: 'addChain' }>;
+  settle: Settle;
+}) {
+  const { busy, error, act } = useAction();
+  const { canConfirm, checkbox } = useDangerAck(view.warnings);
+  const n = view.network;
+  return (
+    <Screen
+      title="Add network"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            className="flex-1"
+            disabled={busy}
+            onClick={() => void act(() => settle(false))}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="flex-1"
+            disabled={busy || !canConfirm}
+            onClick={() => void act(() => settle(true))}
+          >
+            Add and switch
+          </Button>
+        </>
+      }
+    >
+      <SiteHeader origin={view.origin} />
+      <p className="text-sm">
+        This site wants to add <strong>{n.name}</strong> to the wallet and switch to it.
+      </p>
+      <Warnings warnings={view.warnings} />
+      <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+        <Row label="Network name">{n.name}</Row>
+        {view.knownName && view.knownName !== n.name && (
+          <Row label="Name in the wallet's chain list">{view.knownName}</Row>
+        )}
+        <Row label="Chain ID">{n.chainId}</Row>
+        <Row label="Currency">
+          {n.nativeCurrency.symbol} ({n.nativeCurrency.decimals} decimals)
+        </Row>
+        <Row label="RPC URL (checked: it answers for this chain)">
+          <code className="break-all font-mono text-xs">{n.rpcUrl}</code>
+        </Row>
+        {n.explorerUrl && (
+          <Row label="Block explorer">
+            <code className="break-all font-mono text-xs">{n.explorerUrl}</code>
+          </Row>
+        )}
+      </div>
+      <p className="text-xs text-muted">You can remove it later in Settings → Networks.</p>
+      {checkbox}
+      {error && <Banner tone="danger">{error}</Banner>}
+    </Screen>
+  );
 }
 
 type Settle = (approved: boolean, accounts?: Address[]) => Promise<void>;
@@ -155,8 +257,8 @@ function SwitchChain({
   settle: Settle;
 }) {
   const { busy, error, act } = useAction();
-  const to = getNetwork(view.chainId);
-  const from = getNetwork(view.fromChainId);
+  const to = useNetwork(view.chainId);
+  const from = useNetwork(view.fromChainId);
   return (
     <Screen
       title="Switch network"

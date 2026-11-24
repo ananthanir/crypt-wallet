@@ -1,4 +1,5 @@
-import { explorerTxUrl, getNetwork } from '@ananth-wallet/networks';
+import { explorerLink } from '@ananth-wallet/networks';
+import { useNetwork } from '../../shared/networks-context';
 import { useState } from 'react';
 import { formatUnits, type Hex } from 'viem';
 import { formatAmount, formatExact } from '../../shared/format';
@@ -17,7 +18,7 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
   const { state, run } = useWallet();
   const chainId = state.prefs.chainId;
   const from = state.prefs.selectedAddress ?? state.accounts[0]!.address;
-  const net = getNetwork(chainId);
+  const net = useNetwork(chainId);
 
   const [step, setStep] = useState<Step>({ name: 'form' });
   const [asset, setAsset] = useState<Asset>(initialAsset);
@@ -50,7 +51,7 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
   const selected = options.find((o) => o.key === assetKey(asset)) ?? options[0]!;
 
   if (step.name === 'sent') {
-    const url = explorerTxUrl(step.chainId, step.hash);
+    const url = explorerLink(net.explorerUrl, 'tx', step.hash);
     return (
       <Screen
         title="Sent"
@@ -73,7 +74,7 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
             target="_blank"
             rel="noreferrer noopener"
           >
-            View on {net.explorer?.name}
+            View in block explorer
           </a>
         )}
       </Screen>
@@ -205,7 +206,7 @@ function Review({
   onConfirm: () => void;
 }) {
   const { state } = useWallet();
-  const net = getNetwork(tx.chainId);
+  const net = useNetwork(tx.chainId);
   const native = net.nativeCurrency;
   const fromName = state.accounts.find((a) => a.address === tx.from)?.name ?? 'Your account';
   const isNative = tx.asset.address === null;

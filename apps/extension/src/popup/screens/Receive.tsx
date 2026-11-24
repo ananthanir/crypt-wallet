@@ -1,4 +1,5 @@
-import { explorerAddressUrl, getNetwork } from '@ananth-wallet/networks';
+import { explorerLink } from '@ananth-wallet/networks';
+import { useNetwork } from '../../shared/networks-context';
 import { Banner, CopyButton, FullAddress, QrCode, Screen } from '../ui';
 import { useWallet } from '../wallet';
 
@@ -6,8 +7,8 @@ export function Receive({ onBack }: { onBack: () => void }) {
   const { state } = useWallet();
   const account =
     state.accounts.find((a) => a.address === state.prefs.selectedAddress) ?? state.accounts[0]!;
-  const net = getNetwork(state.prefs.chainId);
-  const url = explorerAddressUrl(net.chainId, account.address);
+  const net = useNetwork(state.prefs.chainId);
+  const url = explorerLink(net.explorerUrl, 'address', account.address);
 
   return (
     <Screen title={`Receive · ${account.name}`} onBack={onBack}>
@@ -28,7 +29,7 @@ export function Receive({ onBack }: { onBack: () => void }) {
             target="_blank"
             rel="noreferrer noopener"
           >
-            View on {net.explorer?.name}
+            View in block explorer
           </a>
         )}
       </div>

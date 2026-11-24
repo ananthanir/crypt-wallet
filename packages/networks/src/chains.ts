@@ -17,6 +17,8 @@ export interface Network {
   opStack: boolean;
   /** viem chain definition (multicall3 address, formatters). */
   chain: Chain;
+  /** Added by the user or a dapp (not built in). */
+  custom: boolean;
 }
 
 function fromViem(
@@ -34,6 +36,7 @@ function fromViem(
     testnet: opts.testnet ?? false,
     opStack: opts.opStack ?? false,
     chain,
+    custom: false,
   };
 }
 
@@ -60,18 +63,15 @@ export const NETWORKS: readonly Network[] = [
 
 export const DEFAULT_CHAIN_ID = mainnet.id;
 
-export function getNetwork(chainId: number): Network {
-  const n = NETWORKS.find((x) => x.chainId === chainId);
-  if (!n) throw new Error(`Unknown network: ${chainId}`);
-  return n;
+/** Built-in networks only. The extension resolves custom networks through its registry. */
+export function getBuiltinNetwork(chainId: number): Network | undefined {
+  return NETWORKS.find((x) => x.chainId === chainId);
 }
 
-export function explorerTxUrl(chainId: number, hash: string): string | null {
-  const e = getNetwork(chainId).explorer;
-  return e ? `${e.url.replace(/\/$/, '')}/tx/${hash}` : null;
-}
-
-export function explorerAddressUrl(chainId: number, address: string): string | null {
-  const e = getNetwork(chainId).explorer;
-  return e ? `${e.url.replace(/\/$/, '')}/address/${address}` : null;
+export function explorerLink(
+  explorerUrl: string | null | undefined,
+  kind: 'tx' | 'address',
+  value: string,
+): string | null {
+  return explorerUrl ? `${explorerUrl.replace(/\/+$/, '')}/${kind}/${value}` : null;
 }
