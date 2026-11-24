@@ -8,6 +8,7 @@ import {
   type Resolver,
   type TokenInfo,
 } from '@ananth-wallet/decoder';
+import { impersonatedToken } from '@ananth-wallet/networks';
 import { listedToken } from '@ananth-wallet/networks/listed-tokens';
 import { erc20Abi, getAddress, parseAbi, type Address } from 'viem';
 import { multicallCompat, publicClient } from './rpc';
@@ -23,12 +24,18 @@ const erc165Abi = parseAbi([
 const ERC721_ID = '0x80ac58cd';
 const ERC1155_ID = '0xd9b67a26';
 
+/** ERC-20 info, flagged if it copies a well-known symbol without being the verified token. */
+function erc20(chainId: number, address: Address, symbol: string, decimals: number): TokenInfo {
+  const impersonates = impersonatedToken(chainId, address, symbol);
+  return { kind: 'erc20', symbol, decimals, ...(impersonates ? { impersonates } : {}) };
+}
+
 async function readToken(chainId: number, address: Address): Promise<TokenInfo | null> {
   const listed = (await tokensFor(chainId)).find((t) => t.address === address);
-  if (listed) return { kind: 'erc20', symbol: listed.symbol, decimals: listed.decimals };
+  if (listed) return erc20(chainId, address, listed.symbol, listed.decimals);
   // Offline snapshot (ethereum-lists/tokens): saves an RPC round-trip for common tokens.
   const snapshot = listedToken(chainId, address);
-  if (snapshot) return { kind: 'erc20', symbol: snapshot.symbol, decimals: snapshot.decimals };
+  if (snapshot) return erc20(chainId, address, snapshot.symbol, snapshot.decimals);
 
   type R<T> = { status: 'success'; result: T } | { status: 'failure'; error: unknown };
   const [decimals, symbol, is721, is1155, name] = (await multicallCompat(chainId, [
@@ -49,11 +56,7 @@ async function readToken(chainId: number, address: Address): Promise<TokenInfo |
     Number.isInteger(decimals.result) &&
     decimals.result <= 36
   ) {
-    return {
-      kind: 'erc20',
-      symbol: cleanLabel(symbol.result, 12) || '???',
-      decimals: decimals.result,
-    };
+    return erc20(chainId, address, cleanLabel(symbol.result, 12) || '???', decimals.result);
   }
   return null;
 }

@@ -1,6 +1,6 @@
 # ananth-wallet
 
-A calm, MetaMask-style EVM wallet for Chrome (Manifest V3) that shows transactions in plain language. See [plan.md](plan.md) for the full plan.
+A calm, MetaMask-style EVM wallet for Chrome (Manifest V3) that shows transactions in plain language. See [plan.md](plan.md) for the full plan and [Dev.md](Dev.md) for a detailed developer guide.
 
 ## Layout
 

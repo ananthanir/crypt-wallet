@@ -1,4 +1,4 @@
-import { explorerLink } from '@ananth-wallet/networks';
+import { explorerLink, impersonatedToken } from '@ananth-wallet/networks';
 import { useNetwork, useNetworks } from '../../shared/networks-context';
 import { useEffect, useState } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
@@ -158,7 +158,17 @@ function Main({ go }: { go: (v: View) => void }) {
                 className="flex items-center justify-between border-b border-border px-4 py-2.5 text-left transition-colors duration-fast hover:bg-surface"
               >
                 <span className="flex flex-col">
-                  <span className="text-sm font-medium">{token.symbol}</span>
+                  <span className="text-sm font-medium">
+                    {token.symbol}
+                    {impersonatedToken(chainId, token.address, token.symbol) && (
+                      <span
+                        className="ml-1.5 text-xs font-normal text-warning"
+                        title="Uses a well-known token's name but is not the verified token. It may be a copycat."
+                      >
+                        not verified
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-muted">{token.name}</span>
                 </span>
                 <span className={`text-sm tabular-nums ${balance === '0' ? 'text-muted' : ''}`}>

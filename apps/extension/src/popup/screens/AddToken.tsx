@@ -1,4 +1,4 @@
-import { defaultTokens, type Token } from '@ananth-wallet/networks';
+import { impersonatedToken, type Token } from '@ananth-wallet/networks';
 import { useNetwork } from '../../shared/networks-context';
 import { useState } from 'react';
 import { Banner, Button, Field, FullAddress, Input, Screen } from '../ui';
@@ -12,11 +12,7 @@ export function AddToken({ onBack }: { onBack: () => void }) {
   const [found, setFound] = useState<Token | null>(null);
   const { busy, error, act } = useAction();
 
-  const lookalike =
-    found &&
-    defaultTokens(chainId).find(
-      (t) => t.symbol.toLowerCase() === found.symbol.toLowerCase() && t.address !== found.address,
-    );
+  const copycat = found && impersonatedToken(chainId, found.address, found.symbol);
 
   return (
     <form
@@ -64,10 +60,13 @@ export function AddToken({ onBack }: { onBack: () => void }) {
             <FullAddress address={found.address} />
           </div>
         )}
-        {lookalike && (
+        {copycat && (
           <Banner tone="warning">
-            This is not the well-known {lookalike.symbol} on {net.name}. Anyone can create a token
-            with any name. Only add it if you trust where the address came from.
+            {copycat.real
+              ? `This is not the real ${copycat.symbol} on ${net.name}.`
+              : `This wallet has no verified ${copycat.symbol} on ${net.name}, so it cannot confirm this is the real one.`}{' '}
+            Anyone can create a token with any name. Only add it if you trust where the address came
+            from.
           </Banner>
         )}
         {error && <Banner tone="danger">{error}</Banner>}

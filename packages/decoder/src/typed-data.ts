@@ -163,6 +163,11 @@ export async function describeTypedData(
       'danger',
       `This signature is for chain ${chainId}, but the wallet is on chain ${ctx.chainId}.`,
     );
+  } else if (chainId === null) {
+    d.warn(
+      'warning',
+      'This signature does not name a network, so it could also be used on other networks where the same app or contract exists.',
+    );
   }
 
   let summary: string | null = null;

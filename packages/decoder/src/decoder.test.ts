@@ -51,6 +51,12 @@ const tokens: Record<string, TokenInfo> = {
   [USDC.toLowerCase()]: { kind: 'erc20', symbol: 'USDC', decimals: 6 },
   [WETH.toLowerCase()]: { kind: 'erc20', symbol: 'WETH', decimals: 18 },
   [NFT.toLowerCase()]: { kind: 'nft', standard: 'erc721', name: 'BoredApeYachtClub' },
+  [UNKNOWN.toLowerCase()]: {
+    kind: 'erc20',
+    symbol: 'USDC',
+    decimals: 6,
+    impersonates: { symbol: 'USDC', real: USDC },
+  },
 };
 const labels: Record<string, string> = {
   [V2_ROUTER.toLowerCase()]: 'Uniswap V2 Router',
@@ -90,6 +96,18 @@ describe('token standards', () => {
     expect(r.result.kind === 'call' && r.result.call.confidence).toBe('standard');
     expect(r.summary).toBe('Send 1.5 USDC to 0x7099…79C8');
     expect(r.warnings).toEqual([]);
+  });
+
+  it('a token copying a well-known symbol gets a copycat warning', async () => {
+    const data = encodeFunctionData({
+      abi: ERC20_ABI,
+      functionName: 'transfer',
+      args: [BOB, 1_500_000n],
+    });
+    const r = await describe1(UNKNOWN, data);
+    expect(r.summary).toBe('Send 1.5 USDC to 0x7099…79C8');
+    expect(r.levels).toEqual(['warning']);
+    expect(r.warnings[0]!.message).toMatch(/not the real USDC/);
   });
 
   it('unlimited approve to a router: warning, not danger', async () => {
@@ -374,6 +392,14 @@ describe('typed data', () => {
     const td = parseTypedData({ ...permit, domain: { ...permit.domain, name: `USD${zw} Coin` } });
     const d = await describeTypedData(td, { chainId: 1, from: ME, native }, resolver);
     expect(d.warnings.some((w) => w.level === 'danger' && /hidden/.test(w.message))).toBe(true);
+  });
+
+  it('warns when a signature names no network (replayable on other chains)', async () => {
+    const { chainId: _omit, ...domain } = permit.domain;
+    void _omit;
+    const td = parseTypedData({ ...permit, domain });
+    const d = await describeTypedData(td, { chainId: 1, from: ME, native }, resolver);
+    expect(d.warnings.some((w) => /does not name a network/.test(w.message))).toBe(true);
   });
 
   it('flags a chain mismatch', async () => {

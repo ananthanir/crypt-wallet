@@ -10,7 +10,13 @@ import { CONTRACT_BALANCE, decodeV3Path, UR_ADDRESS_THIS, UR_MSG_SENDER } from '
 import { asAddress, asAddresses, asBigInt, asBool, asBytes, param } from './values';
 
 export type TokenInfo =
-  | { kind: 'erc20'; symbol: string; decimals: number }
+  | {
+      kind: 'erc20';
+      symbol: string;
+      decimals: number;
+      /** Set when the token copies a well-known symbol but is not the verified token. */
+      impersonates?: { symbol: string; real: Address | null };
+    }
   | { kind: 'nft'; standard: 'erc721' | 'erc1155'; name: string };
 
 export interface Resolver {
@@ -71,6 +77,7 @@ export class Describer {
   ): Promise<string> {
     const info = await this.resolve.token(token);
     if (info?.kind === 'erc20') {
+      this.checkCopycat(token, info);
       if (opts.unlimitedOk && v >= UNLIMITED_THRESHOLD) return `unlimited ${info.symbol}`;
       return `${formatAmount(v, info.decimals)} ${info.symbol}`;
     }
@@ -82,7 +89,21 @@ export class Describer {
 
   async tokenSymbol(token: Address): Promise<string> {
     const info = await this.resolve.token(token);
-    return info?.kind === 'erc20' ? info.symbol : await this.name(token);
+    if (info?.kind !== 'erc20') return await this.name(token);
+    this.checkCopycat(token, info);
+    return info.symbol;
+  }
+
+  /** Warn when a token calls itself e.g. "USDC" but is not the verified USDC. */
+  checkCopycat(token: Address, info: Extract<TokenInfo, { kind: 'erc20' }>) {
+    const imp = info.impersonates;
+    if (!imp) return;
+    this.warn(
+      'warning',
+      imp.real
+        ? `The token ${shortAddress(getAddress(token))} calls itself ${info.symbol}, but it is not the real ${imp.symbol} on this network (${shortAddress(imp.real)}). It may be a copycat.`
+        : `The token ${shortAddress(getAddress(token))} calls itself ${info.symbol}. This wallet has no verified ${imp.symbol} on this network, so it cannot confirm this is the real one.`,
+    );
   }
 
   /** Warn when a spender/operator is a plain account rather than a contract. */
