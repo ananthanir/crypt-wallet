@@ -19,6 +19,8 @@ export interface Resolver {
   label(address: Address): Promise<string | null>;
   /** null if unknown (e.g. RPC failed). */
   isContract(address: Address): Promise<boolean | null>;
+  /** True for any account in this wallet (not just the signer). */
+  isOwnAccount?(address: Address): boolean;
 }
 
 export interface TxContext {
@@ -45,6 +47,11 @@ export class Describer {
 
   isMe(a: Address) {
     return isAddressEqual(a, this.ctx.from);
+  }
+
+  /** The signer or any other account in this wallet. */
+  isMine(a: Address) {
+    return this.isMe(a) || this.resolve.isOwnAccount?.(a) === true;
   }
 
   async name(a: Address): Promise<string> {
@@ -80,7 +87,12 @@ export class Describer {
 
   /** Warn when a spender/operator is a plain account rather than a contract. */
   async checkSpender(spender: Address, what: string) {
-    if ((await this.resolve.isContract(spender)) === false && !this.isMe(spender)) {
+    if (this.isMe(spender)) return;
+    if (this.isMine(spender)) {
+      this.warn('info', `The ${what} is another account in this wallet.`);
+      return;
+    }
+    if ((await this.resolve.isContract(spender)) === false) {
       this.warn(
         'danger',
         `The ${what} ${shortAddress(spender)} is a regular account, not a contract. Approvals to personal accounts are a common way to steal funds.`,
@@ -94,7 +106,7 @@ export class Describer {
    */
   async checkRecipient(recipient: Address | null, what = 'output', router?: Address) {
     if (!recipient) return;
-    if (this.isMe(recipient)) return;
+    if (this.isMine(recipient)) return;
     if (router && isAddressEqual(recipient, router)) return;
     if (isAddressEqual(recipient, UR_MSG_SENDER) || isAddressEqual(recipient, UR_ADDRESS_THIS))
       return;

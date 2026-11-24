@@ -112,6 +112,47 @@ describe('token standards', () => {
     expect(r.levels).toContain('danger');
   });
 
+  it('approve to another account in this wallet is info, not danger', async () => {
+    const data = encodeFunctionData({
+      abi: ERC20_ABI,
+      functionName: 'approve',
+      args: [BOB, 5_000_000n],
+    });
+    const own: Resolver = {
+      ...resolver,
+      isOwnAccount: (a) => a.toLowerCase() === BOB.toLowerCase(),
+    };
+    const result = decodeTransaction({ chainId: 1, to: USDC, data });
+    const d = await describeTransaction(
+      result,
+      { chainId: 1, from: ME, value: 0n, native },
+      own,
+      USDC,
+    );
+    expect(d.warnings.map((w) => w.level)).toEqual(['info']);
+    expect(d.warnings[0]!.message).toMatch(/another account in this wallet/);
+  });
+
+  it('swap output to another account in this wallet is not flagged', async () => {
+    const data = encodeFunctionData({
+      abi: UNISWAP_V2_ROUTER_ABI,
+      functionName: 'swapExactETHForTokens',
+      args: [100_000_000n, [WETH, USDC], BOB, 2_000_000_000n],
+    });
+    const own: Resolver = {
+      ...resolver,
+      isOwnAccount: (a) => a.toLowerCase() === BOB.toLowerCase(),
+    };
+    const result = decodeTransaction({ chainId: 1, to: V2_ROUTER, data });
+    const d = await describeTransaction(
+      result,
+      { chainId: 1, from: ME, value: 10n ** 18n, native },
+      own,
+      V2_ROUTER,
+    );
+    expect(d.warnings.map((w) => w.level)).not.toContain('danger');
+  });
+
   it('approve 0 is a revoke', async () => {
     const data = encodeFunctionData({
       abi: ERC20_ABI,

@@ -87,6 +87,10 @@ export function makeResolver(
       return token ? `${token.symbol} token` : null;
     },
 
+    isOwnAccount(a) {
+      return ownAccounts.some((x) => x.address.toLowerCase() === a.toLowerCase());
+    },
+
     async isContract(a) {
       const key = `${chainId}:${a.toLowerCase()}`;
       if (!codeCache.has(key)) {

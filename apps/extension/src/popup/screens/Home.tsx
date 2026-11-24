@@ -367,7 +367,7 @@ function RenameButton({ address, name }: { address: AccountInfo['address']; name
 function Networks({ onBack, onManage }: { onBack: () => void; onManage: () => void }) {
   const { state, run } = useWallet();
   const { error, act } = useAction();
-  const list = useNetworks().filter((n) => state.prefs.showTestnets || !n.testnet);
+  const list = useNetworks().filter((n) => n.custom || state.prefs.showTestnets || !n.testnet);
   return (
     <Screen title="Network" onBack={onBack}>
       {error && <Banner tone="danger">{error}</Banner>}

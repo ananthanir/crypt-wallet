@@ -14,7 +14,17 @@ import {
 } from '../inpage/provider';
 import type { EventMessage, RpcResponse } from '../shared/provider-protocol';
 import { StrictMode, useEffect, useState } from 'react';
-import { encodeFunctionData, erc20Abi, maxUint256, parseAbi, toHex } from 'viem';
+import {
+  concatHex,
+  encodeAbiParameters,
+  encodeFunctionData,
+  erc20Abi,
+  maxUint256,
+  parseAbi,
+  parseAbiParameters,
+  toHex,
+} from 'viem';
+import { ERC20_FIXED_SUPPLY_BYTECODE } from './fixtures/erc20-fixed-supply';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from '../popup/App';
 import { ApprovalApp } from '../approval/ApprovalApp';
@@ -79,6 +89,7 @@ interface Announced {
 function Dapp() {
   const [wallets, setWallets] = useState<Announced[]>([]);
   const [log, setLog] = useState<string[]>([]);
+  const [localToken, setLocalToken] = useState<`0x${string}` | null>(null);
   const add = (line: string) =>
     setLog((l) => [`${new Date().toLocaleTimeString()}  ${line}`, ...l].slice(0, 40));
 
@@ -166,6 +177,131 @@ function Dapp() {
     ...over,
   });
 
+  // --- Local chain tests (any local node, e.g. chain 1337 on 127.0.0.1:8545) ---------------
+  const tokenAbi = parseAbi([
+    'function transfer(address to, uint256 amount) returns (bool)',
+    'function approve(address spender, uint256 amount) returns (bool)',
+    'function balanceOf(address) view returns (uint256)',
+  ]);
+  const ONE = 10n ** 18n;
+  const sendTx = async (label: string, tx: Record<string, unknown>) => {
+    if (!provider) return null;
+    add(`→ ${label}`);
+    try {
+      const hash = (await provider.request({
+        method: 'eth_sendTransaction',
+        params: [{ from: ME, ...tx }],
+      })) as string;
+      add(`← ${label}: tx ${hash.slice(0, 18)}…`);
+      for (let i = 0; i < 30; i++) {
+        const r = (await provider.request({
+          method: 'eth_getTransactionReceipt',
+          params: [hash],
+        })) as {
+          status: string;
+          contractAddress: string | null;
+          gasUsed: string;
+        } | null;
+        if (r) {
+          add(
+            `  receipt: status ${r.status === '0x1' ? 'SUCCESS' : 'REVERTED'}, gasUsed ${BigInt(r.gasUsed)}${r.contractAddress ? `, contract ${r.contractAddress}` : ''}`,
+          );
+          return r;
+        }
+        await new Promise((res) => setTimeout(res, 500));
+      }
+      add('  receipt: not mined after 15 s');
+    } catch (e) {
+      const err = e as { code?: number; message?: string };
+      add(`✗ ${label} [${err.code}] ${err.message}`);
+    }
+    return null;
+  };
+  const readTokenBalance = async (who: string) => {
+    if (!provider || !localToken) return;
+    const data = encodeFunctionData({
+      abi: tokenAbi,
+      functionName: 'balanceOf',
+      args: [who as `0x${string}`],
+    });
+    const raw = (await provider.request({
+      method: 'eth_call',
+      params: [{ to: localToken, data }, 'latest'],
+    })) as string;
+    add(`TST balance of ${who.slice(0, 6)}…: ${Number(BigInt(raw) / 10n ** 16n) / 100}`);
+  };
+
+  const localButtons: [string, () => Promise<unknown>][] = [
+    [
+      'local: deploy TST token (1,000,000)',
+      async () => {
+        const args = encodeAbiParameters(parseAbiParameters('string, string, uint256, address'), [
+          'Test Token',
+          'TST',
+          1_000_000n * ONE,
+          ME,
+        ]);
+        const r = await sendTx('deploy TST', {
+          data: concatHex([ERC20_FIXED_SUPPLY_BYTECODE, args]),
+        });
+        if (r?.contractAddress) setLocalToken(r.contractAddress as `0x${string}`);
+      },
+    ],
+    ['local: send 0.5 to Account 2', () => sendTx('send 0.5', { to: BOB, value: toHex(ONE / 2n) })],
+    [
+      'local: transfer 250 TST → Account 2',
+      () =>
+        sendTx('transfer TST', {
+          to: localToken,
+          data: encodeFunctionData({
+            abi: tokenAbi,
+            functionName: 'transfer',
+            args: [BOB, 250n * ONE],
+          }),
+        }),
+    ],
+    [
+      'local: approve 100 TST → Account 2',
+      () =>
+        sendTx('approve TST', {
+          to: localToken,
+          data: encodeFunctionData({
+            abi: tokenAbi,
+            functionName: 'approve',
+            args: [BOB, 100n * ONE],
+          }),
+        }),
+    ],
+    [
+      'local: revoke TST approval',
+      () =>
+        sendTx('revoke TST', {
+          to: localToken,
+          data: encodeFunctionData({ abi: tokenAbi, functionName: 'approve', args: [BOB, 0n] }),
+        }),
+    ],
+    [
+      'local: transfer 10M TST (reverts)',
+      () =>
+        sendTx('transfer too much', {
+          to: localToken,
+          gas: '0x30000',
+          data: encodeFunctionData({
+            abi: tokenAbi,
+            functionName: 'transfer',
+            args: [BOB, 10_000_000n * ONE],
+          }),
+        }),
+    ],
+    [
+      'local: TST balances',
+      async () => {
+        await readTokenBalance(ME);
+        await readTokenBalance(BOB);
+      },
+    ],
+  ];
+
   const buttons: [string, () => Promise<void>][] = [
     ['eth_requestAccounts', req('eth_requestAccounts')],
     ['eth_accounts', req('eth_accounts')],
@@ -252,6 +388,22 @@ function Dapp() {
               {label}
             </button>
           ))}
+        </div>
+        <div className="flex flex-col gap-1.5 rounded border border-border p-2">
+          <p className="text-xs font-medium">
+            Local chain {localToken ? `· TST at ${localToken}` : '· deploy TST first'}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {localButtons.map(([label, fn]) => (
+              <button
+                key={label}
+                className="rounded border border-border px-2 py-1 text-xs hover:bg-surface"
+                onClick={() => void fn()}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <pre
           data-testid="log"
