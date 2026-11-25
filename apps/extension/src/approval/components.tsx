@@ -50,7 +50,7 @@ export function useDangerAck(warnings: Warning[]) {
   const hasDanger = warnings.some((w) => w.level === 'danger');
   const [ack, setAck] = useState(false);
   const checkbox = hasDanger ? (
-    <label className="flex items-start gap-2 rounded-md border border-danger/40 p-2 text-sm">
+    <label className="flex items-start gap-2 rounded-xl border border-danger/40 p-2 text-sm">
       <input
         type="checkbox"
         className="mt-0.5"
@@ -92,7 +92,7 @@ export function ConfidenceBadge({ confidence }: { confidence: Confidence }) {
   return (
     <span
       title={c.hint}
-      className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-medium ${c.tone}`}
+      className={`inline-block rounded-lg border px-1.5 py-0.5 text-[11px] font-medium ${c.tone}`}
     >
       {c.label}
     </span>
@@ -213,7 +213,7 @@ export function Section({
   defaultOpen?: boolean;
 }) {
   return (
-    <details open={defaultOpen} className="rounded-md border border-border p-2">
+    <details open={defaultOpen} className="rounded-xl border border-border p-2">
       <summary className="cursor-pointer text-xs font-medium text-muted">{title}</summary>
       <div className="mt-2 flex flex-col gap-2">{children}</div>
     </details>

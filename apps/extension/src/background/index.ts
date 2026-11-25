@@ -17,6 +17,7 @@ import {
   setRpcOverride,
 } from './network-registry';
 import { verifyRpc } from './rpc';
+import { isOwnExtensionPage } from './sender';
 import { serialized } from './serial';
 import { ensureSelectorDb } from './selector-db';
 import {
@@ -27,6 +28,7 @@ import {
   VaultError,
 } from '@ananth-wallet/vault';
 import type { Address } from 'viem';
+import { openExpandedView } from '../shared/expanded';
 import type {
   Method,
   NetworkFormInput,
@@ -67,6 +69,21 @@ import { addCustomToken, getBalances, lookupToken, removeCustomToken } from './t
 void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 installAutoLock();
 installApprovalWindowTracking();
+// Setup happens in a full tab, never in the toolbar popup (which closes when it loses focus,
+// a bad place to write down a recovery phrase). Until a wallet exists, the toolbar icon has no
+// popup: clicking it fires action.onClicked, which opens (or focuses) the setup tab.
+async function syncToolbarPopup(): Promise<void> {
+  const hasWallet = (await getStoredVault()) !== undefined;
+  await chrome.action.setPopup({ popup: hasWallet ? 'popup.html' : '' });
+}
+const warn = (e: unknown) => console.warn(e);
+void syncToolbarPopup().catch(warn);
+chrome.action.onClicked.addListener(() => void openExpandedView().catch(warn));
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void syncToolbarPopup().catch(warn);
+  if (reason === 'install') void openExpandedView().catch(warn);
+});
+chrome.runtime.onStartup.addListener(() => void syncToolbarPopup().catch(warn));
 // Locked wallets expose no accounts (EIP-1193 accountsChanged → []), unlocking restores them.
 onLockStateChange(() => void notifyAccountsChanged());
 
@@ -140,6 +157,7 @@ const handlers: Handlers = {
     if (await hasVault()) throw new Error('A wallet already exists');
     const { keyring, vault } = await Keyring.create(password, mnemonic);
     await setStoredVault(vault);
+    await syncToolbarPopup();
     await setUnlocked(keyring);
     await updatePrefs({ selectedAddress: keyring.getAccounts()[0]!.address });
     return walletState();
@@ -192,6 +210,10 @@ const handlers: Handlers = {
     if (patch.motion !== undefined) {
       if (patch.motion !== 'minimal' && patch.motion !== 'off') throw new Error('Invalid motion');
       next.motion = patch.motion;
+    }
+    if (patch.theme !== undefined) {
+      if (!['system', 'light', 'dark'].includes(patch.theme)) throw new Error('Invalid theme');
+      next.theme = patch.theme;
     }
     if (patch.autoLockMinutes !== undefined) {
       const m = patch.autoLockMinutes;
@@ -287,6 +309,7 @@ const handlers: Handlers = {
     await lock();
     await clearWalletData();
     await setStoredVault(vault);
+    await syncToolbarPopup();
     await setUnlocked(keyring);
     await updatePrefs({ selectedAddress: keyring.getAccounts()[0]!.address });
     return walletState();
@@ -367,12 +390,9 @@ function userMessage(e: unknown): string {
 }
 
 chrome.runtime.onMessage.addListener((msg: UiRequest, sender, sendResponse) => {
-  // Only our own extension pages (popup), never content scripts or other extensions.
-  const ownPage =
-    sender.id === chrome.runtime.id &&
-    !sender.tab &&
-    (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
-  if (!ownPage) return false;
+  // Only our own extension pages (popup, approval window, expanded tab), never content
+  // scripts or other extensions. See sender.ts.
+  if (!isOwnExtensionPage(sender, chrome.runtime.id, chrome.runtime.getURL(''))) return false;
 
   const handler = handlers[msg?.method] as ((p: unknown) => Promise<unknown>) | undefined;
   if (!handler) {

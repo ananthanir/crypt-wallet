@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { Banner, Button, Field, Input, Screen } from '../ui';
+import {
+  Banner,
+  Button,
+  CheckBox,
+  Field,
+  NavRow,
+  PasswordInput,
+  PhraseActions,
+  Screen,
+} from '../ui';
 import { useAction, useLoader, useWallet } from '../wallet';
+import { ThemeSelect } from '../ThemeSelect';
 import { ManageNetworks } from './ManageNetworks';
 
 export function Settings({ onBack }: { onBack: () => void }) {
@@ -27,12 +37,20 @@ export function Settings({ onBack }: { onBack: () => void }) {
     >
       {error && <Banner tone="danger">{error}</Banner>}
 
+      <Field label="Theme">
+        <ThemeSelect
+          value={prefs.theme}
+          onChange={(theme) => void act(() => run('prefs:update', { theme }))}
+          className="self-start"
+        />
+      </Field>
+
       <Field
         label="Animations"
         hint="Off removes all transitions. Your system's reduce-motion setting is always respected."
       >
         <select
-          className="h-9 rounded-md border border-border bg-bg px-2 text-sm"
+          className="h-11 rounded-xl border border-border bg-bg px-3 text-sm"
           value={prefs.motion}
           onChange={(e) =>
             void act(() => run('prefs:update', { motion: e.target.value as 'minimal' | 'off' }))
@@ -45,7 +63,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
 
       <Field label="Auto-lock after inactivity">
         <select
-          className="h-9 rounded-md border border-border bg-bg px-2 text-sm"
+          className="h-11 rounded-xl border border-border bg-bg px-3 text-sm"
           value={prefs.autoLockMinutes}
           onChange={(e) =>
             void act(() => run('prefs:update', { autoLockMinutes: Number(e.target.value) }))
@@ -59,18 +77,18 @@ export function Settings({ onBack }: { onBack: () => void }) {
         </select>
       </Field>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={prefs.showTestnets}
-          onChange={(e) => void act(() => run('prefs:update', { showTestnets: e.target.checked }))}
-        />
+      <CheckBox
+        checked={prefs.showTestnets}
+        onChange={(showTestnets) => void act(() => run('prefs:update', { showTestnets }))}
+      >
         Show test networks
-      </label>
+      </CheckBox>
 
-      <Button variant="secondary" className="self-start" onClick={() => setView('networks')}>
-        Networks and RPCs…
-      </Button>
+      <NavRow
+        title="Networks and RPCs"
+        description="Add networks, or use your own RPC"
+        onClick={() => setView('networks')}
+      />
 
       <Decoding />
 
@@ -87,30 +105,27 @@ function Decoding() {
   const { error, act } = useAction();
   const s = status.data;
   return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className="text-sm font-medium">Transaction decoding</h2>
-      <p className="text-xs text-muted">
-        {!s
-          ? 'Checking…'
-          : s.source === 'database'
-            ? `Offline database: ${s.selectors.toLocaleString('en-US')} known functions${s.generatedAt ? `, built ${s.generatedAt.slice(0, 10)}` : ''}.`
-            : `Offline database not installed: using ${s.selectors} built-in functions. Run "pnpm data:selectors" and rebuild.`}
-      </p>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={state.prefs.onlineLookup}
-          onChange={(e) => void act(() => run('prefs:update', { onlineLookup: e.target.checked }))}
-        />
-        <span>
-          Look up unknown functions online
-          <span className="block text-xs text-muted">
-            Only when the offline database has no match. Sends the 4-byte function ID (not your
-            address or the transaction) to Sourcify.
-          </span>
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1 rounded-xl bg-bg px-4 py-3">
+        <h2 className="text-[15px] font-medium">Transaction decoding</h2>
+        <p className="text-sm text-muted">
+          {!s
+            ? 'Checking…'
+            : s.source === 'database'
+              ? `Offline database: ${s.selectors.toLocaleString('en-US')} known functions${s.generatedAt ? `, built ${s.generatedAt.slice(0, 10)}` : ''}.`
+              : `Offline database not installed: using ${s.selectors} built-in functions. Run "pnpm data:selectors" and rebuild.`}
+        </p>
+      </div>
+      <CheckBox
+        checked={state.prefs.onlineLookup}
+        onChange={(onlineLookup) => void act(() => run('prefs:update', { onlineLookup }))}
+      >
+        Look up unknown functions online
+        <span className="block text-muted">
+          Only when the offline database has no match. Sends the 4-byte function ID (not your
+          address or the transaction) to Sourcify.
         </span>
-      </label>
+      </CheckBox>
       {error && <Banner tone="danger">{error}</Banner>}
     </section>
   );
@@ -121,15 +136,14 @@ function ConnectedSites() {
   const sites = useLoader(() => run('sites:list', null), 'sites');
   const { error, act } = useAction();
   return (
-    <section className="flex flex-col gap-1">
-      <h2 className="text-sm font-medium">Connected sites</h2>
-      {sites.data?.length === 0 && <p className="text-xs text-muted">No sites connected.</p>}
-      <ul className="flex flex-col">
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[15px] font-medium">Connected sites</h2>
+      {sites.data?.length === 0 && (
+        <p className="rounded-xl bg-bg px-4 py-3 text-sm text-muted">No sites connected.</p>
+      )}
+      <ul className="flex flex-col gap-2">
         {sites.data?.map((s) => (
-          <li
-            key={s.origin}
-            className="flex items-center gap-2 border-b border-border py-1.5 text-sm last:border-0"
-          >
+          <li key={s.origin} className="flex items-center gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
             <span className="min-w-0 flex-1">
               <span className="block truncate">{new URL(s.origin).host}</span>
               <span className="text-xs text-muted">
@@ -165,9 +179,11 @@ function RevealPhrase() {
 
   if (!open) {
     return (
-      <Button variant="ghost" className="self-start" onClick={() => setOpen(true)}>
-        Reveal recovery phrase…
-      </Button>
+      <NavRow
+        title="Reveal recovery phrase"
+        description="Needs your password"
+        onClick={() => setOpen(true)}
+      />
     );
   }
   if (mnemonic) {
@@ -178,13 +194,14 @@ function RevealPhrase() {
           {mnemonic.split(' ').map((w, i) => (
             <li
               key={i}
-              className="flex gap-1.5 rounded border border-border bg-surface px-2 py-1 font-mono text-xs"
+              className="flex gap-1.5 rounded-lg border border-border bg-bg px-2 py-1 font-mono text-xs"
             >
               <span className="w-4 text-right text-muted">{i + 1}</span>
               {w}
             </li>
           ))}
         </ol>
+        <PhraseActions mnemonic={mnemonic} />
         <Button
           variant="secondary"
           onClick={() => {
@@ -200,7 +217,7 @@ function RevealPhrase() {
   }
   return (
     <form
-      className="flex flex-col gap-2 rounded-md border border-border p-3"
+      className="flex flex-col gap-3 rounded-xl bg-bg p-4"
       onSubmit={(e) => {
         e.preventDefault();
         void act(async () =>
@@ -209,8 +226,7 @@ function RevealPhrase() {
       }}
     >
       <Field label="Enter your password to reveal">
-        <Input
-          type="password"
+        <PasswordInput
           autoFocus
           autoComplete="current-password"
           value={pw}

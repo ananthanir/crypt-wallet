@@ -32,7 +32,7 @@ export function ManageNetworks({ onBack }: { onBack: () => void }) {
         Built-in networks use free public RPCs, which can see your IP address and addresses. You can
         use your own RPC instead.
       </p>
-      <ul className="-mx-4 flex flex-col">
+      <ul className="flex flex-col gap-2">
         {networks.map((n) => (
           <NetworkRow key={n.chainId} n={n} />
         ))}
@@ -48,7 +48,7 @@ function NetworkRow({ n }: { n: NetworkInfo }) {
   const { busy, error, act } = useAction();
 
   return (
-    <li className="flex flex-col gap-2 border-b border-border px-4 py-2.5 text-sm">
+    <li className="flex flex-col gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block font-medium">

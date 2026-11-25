@@ -9,29 +9,64 @@
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
   --color-bg: #ffffff;
-  --color-surface: #f6f7f9;
-  --color-border: #e3e6ea;
-  --color-fg: #14171a;
-  --color-muted: #5f6b7a;
+  /* The card the screens sit on; surface-2 is for boxes and hover states inside it. */
+  --color-surface: #f3f3f3;
+  --color-surface-2: #e7e7e8;
+  --color-border: #d6d8db;
+  --color-fg: #131416;
+  --color-muted: #666b73;
   --color-accent: #2f5bea;
   --color-danger: #c62828;
   --color-warning: #a15c00;
   --color-ok: #1b7f4b;
+  /* Welcome page: tinted backdrop and wordmark colour. */
+  --color-canvas: #eef1fe;
+  --color-brand: #1c2a8c;
+  /* Darkest facet colour of the welcome page's infinity sign. */
+  --color-facet-shadow: #1c2a8c;
 
   --transition-duration-fast: 120ms;
 }
 
+/*
+ * Theme. Light is the default above. Dark applies when the theme is "dark", or when it is
+ * "system" (no data-theme override) and the OS prefers dark.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0f1114;
+  --color-surface: #1a1d21;
+  --color-surface-2: #262a30;
+  --color-border: #343941;
+  --color-fg: #e8eaed;
+  --color-muted: #9aa4b2;
+  --color-accent: #7c9cff;
+  --color-danger: #ff6b6b;
+  --color-warning: #f0b45a;
+  --color-ok: #4cc38a;
+  --color-canvas: #0d0f13;
+  --color-brand: #9db4ff;
+  --color-facet-shadow: #1f2c66;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #121417;
-    --color-surface: #1b1e23;
-    --color-border: #2c3138;
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    color-scheme: dark;
+    --color-bg: #0f1114;
+    --color-surface: #1a1d21;
+    --color-surface-2: #262a30;
+    --color-border: #343941;
     --color-fg: #e8eaed;
     --color-muted: #9aa4b2;
     --color-accent: #7c9cff;
     --color-danger: #ff6b6b;
     --color-warning: #f0b45a;
     --color-ok: #4cc38a;
+    --color-canvas: #0d0f13;
+    --color-brand: #9db4ff;
+    --color-facet-shadow: #1f2c66;
   }
 }
 
@@ -71,4 +106,15 @@ body {
 body.approval {
   width: auto;
   height: 100vh;
+}
+/*
+ * Expanded view (the popup opened in a browser tab): the whole window, scaled up because the
+ * popup's sizes are tuned for a 360 px wide popup. `zoom` also scales px-sized text; the
+ * height is divided by the zoom so the page still ends at the window's bottom edge.
+ */
+body.expanded {
+  --expanded-zoom: 1.2;
+  zoom: var(--expanded-zoom);
+  width: auto;
+  height: calc(100vh / var(--expanded-zoom));
 }

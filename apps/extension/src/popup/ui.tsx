@@ -9,8 +9,17 @@ import {
   type ReactNode,
 } from 'react';
 import { encode } from 'uqr';
+import {
+  downloadTextFile,
+  PHRASE_FILE_NAME,
+  phraseJson,
+  phraseLine,
+} from '../shared/phrase-export';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** True if `className` already sets a class matching `pattern` (so the default is skipped). */
+const sets = (className: string | undefined, pattern: RegExp) => pattern.test(className ?? '');
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -24,13 +33,15 @@ export function Button({
       type="button"
       {...props}
       className={cx(
-        'inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-medium',
+        !sets(className, /(^|\s)h-/) && 'h-11',
+        !sets(className, /(^|\s)px-/) && 'px-4',
         'transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        variant === 'primary' && 'bg-accent text-white hover:bg-accent/90',
-        variant === 'secondary' && 'border border-border bg-bg hover:bg-surface',
-        variant === 'danger' && 'bg-danger text-white hover:bg-danger/90',
-        variant === 'ghost' && 'text-muted hover:bg-surface hover:text-fg',
+        'disabled:cursor-not-allowed disabled:opacity-40',
+        variant === 'primary' && 'bg-fg text-bg hover:opacity-90',
+        variant === 'secondary' && 'border border-border bg-bg hover:bg-surface-2',
+        variant === 'danger' && 'bg-danger text-white hover:opacity-90',
+        variant === 'ghost' && 'text-muted hover:bg-surface-2 hover:text-fg',
         className,
       )}
     />
@@ -49,15 +60,15 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{label}</span>
+    <label className="flex flex-col gap-1.5 text-sm">
+      <span className="text-[15px] font-medium">{label}</span>
       {children}
       {error ? (
-        <span className="text-xs text-danger" role="alert">
+        <span className="text-sm text-danger" role="alert">
           {error}
         </span>
       ) : hint ? (
-        <span className="text-xs text-muted">{hint}</span>
+        <span className="text-sm text-muted">{hint}</span>
       ) : null}
     </label>
   );
@@ -68,11 +79,84 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
     <input
       {...props}
       className={cx(
-        'h-9 rounded-md border border-border bg-bg px-2.5 text-sm outline-none',
-        'focus:border-accent focus:ring-1 focus:ring-accent',
+        'rounded-xl border border-border bg-bg px-3.5 outline-none',
+        !sets(className, /(^|\s)h-/) && 'h-12',
+        !sets(className, /(^|\s)text-(xs|sm|base|lg)/) && 'text-base',
+        'focus:border-fg focus:ring-1 focus:ring-fg',
         className,
       )}
     />
+  );
+}
+
+/** Password field with a show / hide eye button. */
+export function PasswordInput({
+  className,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="relative flex flex-col">
+      <Input {...props} type={shown ? 'text' : 'password'} className={cx('pr-12', className)} />
+      <button
+        type="button"
+        onClick={() => setShown(!shown)}
+        aria-label={shown ? 'Hide password' : 'Show password'}
+        aria-pressed={shown}
+        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors duration-fast hover:bg-surface-2 hover:text-fg"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          {shown ? (
+            <>
+              <path d="M3 3l18 18" />
+              <path d="M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.4M6.5 7.6A12 12 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.3 0 2.5-.3 3.5-.7" />
+              <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+            </>
+          ) : (
+            <>
+              <path d="M2.5 12C3.5 10 7 6 12 6s8.5 4 9.5 6c-1 2-4.5 6-9.5 6s-8.5-4-9.5-6Z" />
+              <circle cx="12" cy="12" r="3" />
+            </>
+          )}
+        </svg>
+      </button>
+    </span>
+  );
+}
+
+/** A checkbox with its text, in a darker box (used for "I understand..." confirmations). */
+export function CheckBox({
+  checked,
+  onChange,
+  disabled,
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex items-start gap-3 rounded-xl bg-surface-2 p-4 text-sm leading-relaxed">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--color-fg)]"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>{children}</span>
+    </label>
   );
 }
 
@@ -81,11 +165,49 @@ export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     <textarea
       {...props}
       className={cx(
-        'rounded-md border border-border bg-bg p-2.5 font-mono text-sm outline-none',
-        'focus:border-accent focus:ring-1 focus:ring-accent',
+        'rounded-xl border border-border bg-bg p-3.5 font-mono text-sm outline-none',
+        'focus:border-fg focus:ring-1 focus:ring-fg',
         props.className,
       )}
     />
+  );
+}
+
+/** A full-width row that opens something: title, optional description, and an arrow. */
+export function NavRow({
+  title,
+  description,
+  onClick,
+}: {
+  title: string;
+  description?: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center justify-between gap-3 rounded-xl bg-bg px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[15px] font-medium">{title}</span>
+        {description && <span className="text-sm text-muted">{description}</span>}
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="shrink-0 text-muted"
+        aria-hidden
+      >
+        <path d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
   );
 }
 
@@ -100,8 +222,8 @@ export function Banner({
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cx(
-        'rounded-md border px-3 py-2 text-xs leading-relaxed',
-        tone === 'info' && 'border-border bg-surface text-fg',
+        'rounded-xl border px-3.5 py-3 text-sm leading-relaxed',
+        tone === 'info' && 'border-border bg-bg text-fg',
         tone === 'warning' && 'border-warning/40 bg-warning/10 text-fg',
         tone === 'danger' && 'border-danger/40 bg-danger/10 text-fg',
         tone === 'ok' && 'border-ok/40 bg-ok/10 text-fg',
@@ -112,39 +234,59 @@ export function Banner({
   );
 }
 
-/** Full-height screen with an optional back button and a sticky footer. */
+/**
+ * Full-height screen: an optional back arrow, a large title with an optional subtitle, the
+ * content, and a footer that stays at the bottom (usually the main button).
+ */
 export function Screen({
   title,
+  subtitle,
   onBack,
   children,
   footer,
 }: {
   title: string;
+  subtitle?: ReactNode;
   onBack?: () => void;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
-        {onBack && (
-          <Button variant="ghost" className="h-8 w-8 px-0" onClick={onBack} aria-label="Back">
-            ←
+      {onBack && (
+        <div className="shrink-0 px-3 pt-3">
+          <Button variant="ghost" className="h-10 w-10 px-0" onClick={onBack} aria-label="Back">
+            <svg
+              viewBox="0 0 24 24"
+              width="28"
+              height="28"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M16 4 8 12l8 8" />
+            </svg>
           </Button>
-        )}
-        <h1 className="text-sm font-semibold">{title}</h1>
-      </header>
-      <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{children}</main>
-      {footer && (
-        <footer className="flex shrink-0 gap-2 border-t border-border p-3">{footer}</footer>
+        </div>
       )}
+      <header className={cx('shrink-0 px-5 pb-2', onBack ? 'pt-1' : 'pt-6')}>
+        <h1 className="text-2xl font-bold leading-tight tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+      </header>
+      <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-3">
+        {children}
+      </main>
+      {footer && <footer className="flex shrink-0 gap-2 p-5 pt-3">{footer}</footer>}
     </div>
   );
 }
 
 /** Static placeholder block (no pulse animation). */
 export function Placeholder({ className }: { className?: string }) {
-  return <span className={cx('inline-block rounded bg-surface', className)} aria-hidden />;
+  return <span className={cx('inline-block rounded-lg bg-surface-2', className)} aria-hidden />;
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
@@ -161,6 +303,48 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     >
       {copied ? 'Copied' : label}
     </Button>
+  );
+}
+
+/**
+ * Copy the recovery phrase as one line, or save it as a JSON file. Both leave a copy outside
+ * the wallet, so a warning says to keep it private.
+ */
+export function PhraseActions({ mnemonic }: { mnemonic: string }) {
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <Button
+          variant="secondary"
+          className="flex-1"
+          onClick={() => {
+            void navigator.clipboard.writeText(phraseLine(mnemonic)).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          {copied ? 'Copied' : 'Copy to clipboard'}
+        </Button>
+        <Button
+          variant="secondary"
+          className="flex-1"
+          onClick={() => {
+            downloadTextFile(PHRASE_FILE_NAME, phraseJson(mnemonic));
+            setSaved(true);
+            setTimeout(() => setSaved(false), 1500);
+          }}
+        >
+          {saved ? 'Saved' : 'Download JSON'}
+        </Button>
+      </div>
+      <p className="text-xs text-muted">
+        A copy or a file can be read by other programs and anyone who uses this computer. Keep it
+        somewhere private, and delete it from the clipboard and Downloads when you are done.
+      </p>
+    </div>
   );
 }
 

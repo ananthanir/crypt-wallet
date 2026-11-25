@@ -52,7 +52,7 @@ export function AddToken({ onBack }: { onBack: () => void }) {
           />
         </Field>
         {found && (
-          <div className="flex flex-col gap-1 rounded-md border border-border bg-surface p-3 text-sm">
+          <div className="flex flex-col gap-1 rounded-xl border border-border bg-bg p-3 text-sm">
             <p>
               <strong>{found.symbol}</strong> · {found.name}
             </p>

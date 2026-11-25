@@ -623,9 +623,10 @@ requests not from frame 0, so embedded iframes can't use the wallet.
 - `ui.tsx`: shared building blocks (Screen, Button, Input, Field, Banner, QR code, full
   address display).
 - Screens:
-  - **Onboarding:** create (12 or 24 words; you confirm 3 random words) or import (unknown
+  - **Onboarding:** create (12 or 24 words; you confirm the phrase by putting 3 hidden words back from shuffled buttons) or import (unknown
     words highlighted), then set a password.
   - **Unlock:** password; "Reset with recovery phrase" for a forgotten password.
+  - **Expanded view:** the same popup UI opened in a browser tab (`popup.html?view=expanded`) from the ⤢ button in Home's header. `src/shared/expanded.ts` builds the URL, detects the mode, and focuses an already-open expanded tab instead of opening another (via `chrome.runtime.getContexts`, which needs no extra permission). Setup always happens in this tab, because a popup that closes when you click away is a poor place to write down a recovery phrase. The background opens it on first install (`chrome.runtime.onInstalled`, reason `install`), and while no wallet exists it clears the toolbar popup (`chrome.action.setPopup({ popup: '' })`), so clicking the icon fires `chrome.action.onClicked`, which opens or focuses the tab. Creating or resetting a wallet restores the popup; this is re-applied on every worker start, install and browser startup. As a fallback, if the popup does open without a wallet, `App.tsx` opens the tab and closes itself. `popup/main.tsx` adds the `expanded` class to `<body>`, and `styles.css` swaps the fixed 360×600 size for a centred, document-width column (640 CSS px, about 860 px on screen) at full window height and scales everything up with CSS `zoom` (1.35, set by `--expanded-zoom`; the height is divided by it so the page still ends at the window's bottom edge).
   - **Home:** account picker (add, rename), network picker (testnets hidden unless enabled;
     networks you added always shown), balances (refresh every 20 s), activity (refresh every
     6 s while something is pending), Send, Receive, Settings.
@@ -658,9 +659,17 @@ It pings the background every 20 s to keep the worker alive while you decide.
 
 ### 12.3 Styling
 
-Tailwind 4 with CSS variables for colours and one duration token (120 ms). Only
-`transition-colors` and `transition-opacity` are used. `data-motion="off"` on the root (from
-Settings) and `prefers-reduced-motion` turn all transitions off. Dark mode follows the OS.
+Tailwind 4 with CSS variables for colours and one duration token (120 ms). Only `transition-colors` and `transition-opacity` are used; `data-motion="off"` on the root (from Settings) and `prefers-reduced-motion` turn all transitions off.
+
+**Design language.** A white page, a soft grey card with large rounded corners, and inside it large bold titles with a muted subtitle, labelled fields, and one main button at the bottom. Corners are rounded but never fully round: cards `rounded-3xl` (24 px), inputs, buttons, boxes and rows `rounded-xl` (12 px), small icon buttons `rounded-lg`. There are three surface levels, all CSS variables: `bg` (the page, and the white inputs, rows and chips that sit on the card), `surface` (the card), and `surface-2` (confirmation boxes and hover states inside the card). The primary button is solid `fg` on `bg` (black in light mode, white in dark mode).
+
+**Building blocks (`popup/ui.tsx`).** `Button` (variants primary, secondary, danger, ghost), `Field`, `Input`, `PasswordInput` (with a show/hide eye), `CheckBox` (the darker confirmation box), `TextArea`, `Banner`, and `Screen` (back arrow, title, optional subtitle, scrolling content, footer). `Button` and `Input` skip their default height, padding or text size when the caller sets one, because two conflicting Tailwind classes on one element are resolved by stylesheet order, not by the order in `className`.
+
+**Frame (`popup/AppFrame.tsx`).** In the expanded view it adds a top bar (wordmark left, theme switch right) and centres the card (at most 30 rem wide, up to 52 rem tall). In the toolbar popup and the approval window there is no top bar and the card fills the window with a small margin, so every screen looks the same at 360 px wide. The expanded view scales everything up with CSS `zoom` (1.2, `--expanded-zoom`; the height is divided by it so the page still ends at the bottom edge).
+
+**Theme.** The theme is a pref (`system` | `light` | `dark`, default `system`); `App.tsx` and the approval app write it to `<html data-theme>`, and `styles.css` defines the dark palette for `data-theme='dark'` and, when no theme is forced, for `prefers-color-scheme: dark`. The switch (`ThemeSelect.tsx`) is three symbol buttons: sun, moon and half-circle (match system).
+
+**Welcome page (`screens/Welcome.tsx`).** A full-page landing with the wordmark, two buttons, a theme switch top-right and a low-poly infinity sign at the bottom. The sign (`screens/infinity.ts`) is generated geometry: a lemniscate spine, a ribbon along it with a raised centre line, cut into triangles. Each triangle is shaded from its facing against a light direction, and triangles are sorted by depth so one strand passes over the other at the crossing. `Welcome.tsx` draws them as SVG polygons, mixing the accent and `--color-facet-shadow` colours with `color-mix`.
 
 ---
 

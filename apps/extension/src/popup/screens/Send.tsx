@@ -128,7 +128,7 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
       >
         <Field label="Asset">
           <select
-            className="h-9 rounded-md border border-border bg-bg px-2 text-sm"
+            className="h-11 rounded-xl border border-border bg-bg px-3 text-sm"
             value={selected.key}
             onChange={(e) => {
               const o = options.find((x) => x.key === e.target.value);
@@ -274,7 +274,7 @@ function Review({
         )}
       </dl>
 
-      <details className="rounded-md border border-border p-2 text-xs">
+      <details className="rounded-xl border border-border p-2 text-xs">
         <summary className="cursor-pointer text-muted">Advanced: raw transaction</summary>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
           <dt className="text-muted">to</dt>

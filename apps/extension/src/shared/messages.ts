@@ -17,10 +17,14 @@ import type { NetworkInfo, Token } from '@ananth-wallet/networks';
 
 export type MotionPref = 'minimal' | 'off';
 
+/** Colour theme: follow the operating system, or force light or dark. */
+export type ThemePref = 'system' | 'light' | 'dark';
+
 export interface Prefs {
   chainId: number;
   selectedAddress: Address | null;
   motion: MotionPref;
+  theme: ThemePref;
   autoLockMinutes: number;
   showTestnets: boolean;
   /**
@@ -226,7 +230,9 @@ export interface Api {
   'account:select': { params: { address: Address }; result: WalletState };
   'network:select': { params: { chainId: number }; result: WalletState };
   'prefs:update': {
-    params: Partial<Pick<Prefs, 'motion' | 'autoLockMinutes' | 'showTestnets' | 'onlineLookup'>>;
+    params: Partial<
+      Pick<Prefs, 'motion' | 'theme' | 'autoLockMinutes' | 'showTestnets' | 'onlineLookup'>
+    >;
     result: WalletState;
   };
   'account:rename': { params: { address: Address; name: string }; result: WalletState };

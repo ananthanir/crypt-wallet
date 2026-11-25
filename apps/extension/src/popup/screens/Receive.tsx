@@ -14,7 +14,7 @@ export function Receive({ onBack }: { onBack: () => void }) {
     <Screen title={`Receive · ${account.name}`} onBack={onBack}>
       <div className="flex flex-col items-center gap-4">
         <QrCode value={account.address} />
-        <div className="w-full rounded-md border border-border bg-surface p-3">
+        <div className="w-full rounded-xl border border-border bg-bg p-3">
           <FullAddress address={account.address} />
         </div>
         <CopyButton text={account.address} label="Copy address" />

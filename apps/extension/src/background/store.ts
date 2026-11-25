@@ -20,6 +20,7 @@ export const DEFAULT_PREFS: Prefs = {
   chainId: DEFAULT_CHAIN_ID,
   selectedAddress: null,
   motion: 'minimal',
+  theme: 'system',
   autoLockMinutes: 15,
   showTestnets: false,
   onlineLookup: false,

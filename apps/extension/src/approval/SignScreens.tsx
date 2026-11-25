@@ -63,7 +63,7 @@ function CallDetails({ call, labels }: { call: DecodedCall; labels: Record<strin
         <Row label="Steps">
           <ol className="flex flex-col gap-2">
             {call.steps.map((s, i) => (
-              <li key={i} className="rounded border border-border p-1.5">
+              <li key={i} className="rounded-lg border border-border p-1.5">
                 <p className="text-xs font-medium">
                   {i + 1}. {s.label}
                   {s.allowRevert && <span className="text-muted"> (may fail)</span>}
@@ -81,7 +81,7 @@ function CallDetails({ call, labels }: { call: DecodedCall; labels: Record<strin
         <Row label="Calls in this batch">
           <ol className="flex flex-col gap-2">
             {call.inner.map((c, i) => (
-              <li key={i} className="rounded border border-border p-1.5">
+              <li key={i} className="rounded-lg border border-border p-1.5">
                 <CallDetails call={c} labels={labels} />
               </li>
             ))}
@@ -127,7 +127,7 @@ export function TransactionScreen({
       }
     >
       <SiteHeader origin={view.origin} compact />
-      <div className="rounded-md border border-border bg-surface p-3">
+      <div className="rounded-xl border border-border bg-bg p-3">
         <p className="text-[11px] text-muted">This transaction will</p>
         <p className="text-base font-semibold leading-snug">{revealHidden(tx.summary)}</p>
         <p className="mt-1 text-xs text-muted">
@@ -225,7 +225,7 @@ export function SignMessageScreen({
       }
     >
       <SiteHeader origin={view.origin} compact />
-      <div className="rounded-md border border-border bg-surface p-3">
+      <div className="rounded-xl border border-border bg-bg p-3">
         <p className="text-base font-semibold">{revealHidden(view.summary)}</p>
         <p className="mt-1 text-xs text-muted">
           Signing a message does not send a transaction or cost a fee.
@@ -245,11 +245,11 @@ export function SignMessageScreen({
       )}
       <Row label="Message">
         {view.text !== null ? (
-          <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded border border-border bg-surface p-2 font-mono text-xs">
+          <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-bg p-2 font-mono text-xs">
             {revealHidden(view.text)}
           </pre>
         ) : (
-          <code className="block max-h-48 overflow-y-auto break-all rounded border border-border bg-surface p-2 font-mono text-[11px]">
+          <code className="block max-h-48 overflow-y-auto break-all rounded-lg border border-border bg-bg p-2 font-mono text-[11px]">
             {view.raw}
           </code>
         )}
@@ -284,7 +284,7 @@ export function SignTypedDataScreen({
       }
     >
       <SiteHeader origin={view.origin} compact />
-      <div className="rounded-md border border-border bg-surface p-3">
+      <div className="rounded-xl border border-border bg-bg p-3">
         <p className="text-[11px] text-muted">This signature will</p>
         <p className="text-base font-semibold leading-snug">{revealHidden(view.summary)}</p>
         <p className="mt-1 text-xs text-muted">

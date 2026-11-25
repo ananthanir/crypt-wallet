@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { call, type WalletState } from '../shared/messages';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { isExpandedView, openExpandedView } from '../shared/expanded';
+import { call, type ThemePref, type WalletState } from '../shared/messages';
+import { AppFrame } from './AppFrame';
 import { Home } from './screens/Home';
 import { Onboarding } from './screens/Onboarding';
 import { Unlock } from './screens/Unlock';
@@ -42,28 +44,47 @@ export function App() {
   }, [refresh]);
 
   useEffect(() => {
-    if (state) document.documentElement.dataset.motion = state.prefs.motion;
+    if (!state) return;
+    document.documentElement.dataset.motion = state.prefs.motion;
+    document.documentElement.dataset.theme = state.prefs.theme;
   }, [state]);
 
+  // No wallet yet: setup happens in a tab, never in the toolbar popup (which closes when it
+  // loses focus, a bad place to write down a recovery phrase). The background normally opens
+  // the tab straight from the toolbar icon; this covers the popup opening anyway.
+  const setupInTab = state !== null && !state.initialized && !isExpandedView();
+  useEffect(() => {
+    if (setupInTab) void openExpandedView().finally(() => window.close());
+  }, [setupInTab]);
+
+  const setTheme = (theme: ThemePref) => void call('prefs:update', { theme }).then(setState);
+  const frame = (content: ReactNode) => (
+    <AppFrame theme={state?.prefs.theme} onTheme={setTheme}>
+      {content}
+    </AppFrame>
+  );
+
   if (error) {
-    return (
+    return frame(
       <Screen title="ananth-wallet">
         <Banner tone="danger">The wallet background is unavailable: {error}</Banner>
         <Button variant="secondary" onClick={() => void refresh()}>
           Try again
         </Button>
-      </Screen>
+      </Screen>,
     );
   }
-  if (!state) return null; // first paint is a few ms; no spinner needed
-  if (!state.initialized) return <Onboarding onDone={setState} />;
-  if (!state.unlocked) return <Unlock onUnlocked={setState} />;
+  if (!state || setupInTab) return null; // first paint is a few ms; no spinner needed
+  if (!state.initialized) {
+    return frame(<Onboarding onDone={setState} theme={state.prefs.theme} onTheme={setTheme} />);
+  }
+  if (!state.unlocked) return frame(<Unlock onUnlocked={setState} />);
 
-  return (
+  return frame(
     <WalletProvider state={state} setState={setState} refresh={refresh}>
       <NetworksProvider value={state.networks}>
         <Home />
       </NetworksProvider>
-    </WalletProvider>
+    </WalletProvider>,
   );
 }

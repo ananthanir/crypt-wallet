@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
 import type { AccountInfo, Asset, TxRecord } from '../../shared/messages';
 import { Banner, Button, CopyButton, Input, Placeholder, Screen } from '../ui';
+import { isExpandedView, openExpandedView } from '../../shared/expanded';
 import { useAction, useLoader, useWallet } from '../wallet';
 import { AddToken } from './AddToken';
 import { ManageNetworks } from './ManageNetworks';
@@ -74,10 +75,10 @@ function Main({ go }: { go: (v: View) => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
+      <header className="flex h-16 shrink-0 items-center gap-1 border-b border-border px-3">
         <Button
           variant="ghost"
-          className="min-w-0 flex-col items-start gap-0 px-2"
+          className="h-12 min-w-0 flex-col items-start justify-center gap-0 px-2"
           onClick={() => go({ name: 'accounts' })}
         >
           <span className="truncate text-sm font-semibold text-fg">{account.name}</span>
@@ -86,14 +87,25 @@ function Main({ go }: { go: (v: View) => void }) {
         <span className="flex-1" />
         <Button
           variant="secondary"
-          className="h-8 max-w-[140px] truncate text-xs"
+          className="h-9 max-w-[140px] truncate text-xs"
           onClick={() => go({ name: 'networks' })}
         >
           {net.name}
         </Button>
+        {!isExpandedView() && (
+          <Button
+            variant="ghost"
+            className="h-9 w-9 px-0"
+            aria-label="Open in a tab"
+            title="Open in a tab"
+            onClick={() => void openExpandedView().then(() => window.close())}
+          >
+            ⤢
+          </Button>
+        )}
         <Button
           variant="ghost"
-          className="h-8 w-8 px-0"
+          className="h-9 w-9 px-0"
           aria-label="Settings"
           onClick={() => go({ name: 'settings' })}
         >
@@ -132,8 +144,8 @@ function Main({ go }: { go: (v: View) => void }) {
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`flex-1 py-2 capitalize transition-colors duration-fast ${
-              tab === t ? 'border-b-2 border-accent font-medium' : 'text-muted hover:text-fg'
+            className={`flex-1 py-3 capitalize transition-colors duration-fast ${
+              tab === t ? 'border-b-2 border-fg font-medium' : 'text-muted hover:text-fg'
             }`}
           >
             {t}
@@ -143,7 +155,7 @@ function Main({ go }: { go: (v: View) => void }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'tokens' ? (
-          <div className="flex flex-col">
+          <div className="flex flex-col gap-2 p-4">
             {balances.error && (
               <div className="p-3">
                 <Banner tone="danger">{balances.error}</Banner>
@@ -155,10 +167,10 @@ function Main({ go }: { go: (v: View) => void }) {
                 onClick={() =>
                   go({ name: 'send', asset: { kind: 'erc20', address: token.address } })
                 }
-                className="flex items-center justify-between border-b border-border px-4 py-2.5 text-left transition-colors duration-fast hover:bg-surface"
+                className="flex items-center justify-between rounded-xl bg-bg px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-2"
               >
                 <span className="flex flex-col">
-                  <span className="text-sm font-medium">
+                  <span className="text-[15px] font-medium">
                     {token.symbol}
                     {impersonatedToken(chainId, token.address, token.symbol) && (
                       <span
@@ -225,7 +237,7 @@ function Activity({ chainId, address }: { chainId: number; address: AccountInfo[
     );
   }
   return (
-    <ul>
+    <ul className="flex flex-col gap-2 p-4">
       {data.map((r) => (
         <ActivityRow key={r.hash} r={r} />
       ))}
@@ -242,7 +254,7 @@ function ActivityRow({ r }: { r: TxRecord }) {
     failed: <span className="text-danger">Failed</span>,
   }[r.status];
   return (
-    <li className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-sm">
+    <li className="flex items-center justify-between gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
       <span className="flex min-w-0 flex-col">
         <span className="line-clamp-2" title={r.summary}>
           {r.summary ??
@@ -295,14 +307,11 @@ function Accounts({ onBack }: { onBack: () => void }) {
       }
     >
       {error && <Banner tone="danger">{error}</Banner>}
-      <ul className="-mx-4 -my-4">
+      <ul className="flex flex-col gap-2">
         {state.accounts.map((a) => {
           const selected = a.address === state.prefs.selectedAddress;
           return (
-            <li
-              key={a.address}
-              className="flex items-center gap-2 border-b border-border px-4 py-2.5"
-            >
+            <li key={a.address} className="flex items-center gap-2 rounded-xl bg-bg px-4 py-3">
               <button
                 className="flex min-w-0 flex-1 flex-col text-left"
                 onClick={() =>
@@ -381,11 +390,11 @@ function Networks({ onBack, onManage }: { onBack: () => void; onManage: () => vo
   return (
     <Screen title="Network" onBack={onBack}>
       {error && <Banner tone="danger">{error}</Banner>}
-      <ul className="-mx-4 -my-4">
+      <ul className="flex flex-col gap-2">
         {list.map((n) => (
           <li key={n.chainId}>
             <button
-              className="flex w-full items-center justify-between border-b border-border px-4 py-2.5 text-left text-sm transition-colors duration-fast hover:bg-surface"
+              className="flex w-full items-center justify-between rounded-xl bg-bg px-4 py-3 text-left text-sm transition-colors duration-fast hover:bg-surface-2"
               onClick={() =>
                 void act(async () => {
                   await run('network:select', { chainId: n.chainId });

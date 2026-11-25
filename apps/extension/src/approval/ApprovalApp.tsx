@@ -43,7 +43,9 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
   }, [load]);
 
   useEffect(() => {
-    if (state) document.documentElement.dataset.motion = state.prefs.motion;
+    if (!state) return;
+    document.documentElement.dataset.motion = state.prefs.motion;
+    document.documentElement.dataset.theme = state.prefs.theme;
   }, [state]);
 
   if (error) {
@@ -150,7 +152,7 @@ function AddChain({
         This site wants to add <strong>{n.name}</strong> to the wallet and switch to it.
       </p>
       <Warnings warnings={view.warnings} />
-      <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
         <Row label="Network name">{n.name}</Row>
         {view.knownName && view.knownName !== n.name && (
           <Row label="Name in the wallet's chain list">{view.knownName}</Row>
@@ -230,7 +232,7 @@ function Connect({
         {state.accounts.map((a) => (
           <label
             key={a.address}
-            className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
+            className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm"
           >
             <input
               type="checkbox"

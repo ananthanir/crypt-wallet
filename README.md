@@ -11,6 +11,9 @@ Two things set it apart from other wallets:
 
 ## Features
 
+- Expanded view: open the wallet in a full browser tab (the ⤢ button in the popup's header), like MetaMask's "expand view". The popup closes whenever it loses focus; the tab doesn't. Setup always happens in a tab: the wallet opens one on first install, and until a wallet exists, clicking the toolbar icon opens (or focuses) that tab instead of the popup.
+- A calm card-style design with rounded corners, the same in the toolbar popup and the expanded tab.
+- Light, dark or match-system theme, switched with sun / moon / half-circle symbols in the welcome page's top-right corner and in Settings.
 - Create a wallet (12 or 24 word BIP-39 phrase) or import one; several accounts that match MetaMask's addresses.
 - Password-encrypted vault (scrypt + AES-256-GCM) that auto-locks.
 - Send and receive the native currency and ERC-20 tokens; token balances and activity.

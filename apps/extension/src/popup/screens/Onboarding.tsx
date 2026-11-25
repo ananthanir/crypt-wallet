@@ -5,8 +5,26 @@ import {
   unknownWords,
 } from '@ananth-wallet/vault';
 import { useMemo, useState, type FormEvent } from 'react';
-import { call, type WalletState } from '../../shared/messages';
-import { Banner, Button, Field, Input, Screen, TextArea } from '../ui';
+import { call, type ThemePref, type WalletState } from '../../shared/messages';
+import { Welcome } from './Welcome';
+import {
+  allCorrect,
+  allFilled,
+  firstEmpty,
+  pickPositions,
+  shuffled,
+  type Picks,
+} from './phrase-quiz';
+import {
+  Banner,
+  Button,
+  CheckBox,
+  Field,
+  PasswordInput,
+  PhraseActions,
+  Screen,
+  TextArea,
+} from '../ui';
 import { useAction } from '../wallet';
 
 type Step =
@@ -16,28 +34,26 @@ type Step =
   | { name: 'confirm'; password: string; mnemonic: string }
   | { name: 'import'; password: string };
 
-export function Onboarding({ onDone }: { onDone: (s: WalletState) => void }) {
+export function Onboarding({
+  onDone,
+  theme,
+  onTheme,
+}: {
+  onDone: (s: WalletState) => void;
+  theme: ThemePref;
+  onTheme: (theme: ThemePref) => void;
+}) {
   const [step, setStep] = useState<Step>({ name: 'welcome' });
 
   switch (step.name) {
     case 'welcome':
       return (
-        <Screen title="ananth-wallet">
-          <div className="flex flex-1 flex-col justify-center gap-3">
-            <p className="text-sm text-muted">
-              A wallet for Ethereum and EVM networks that shows transactions in plain language.
-            </p>
-            <Button onClick={() => setStep({ name: 'password', mode: 'create' })}>
-              Create a new wallet
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setStep({ name: 'password', mode: 'import' })}
-            >
-              Import with recovery phrase
-            </Button>
-          </div>
-        </Screen>
+        <Welcome
+          theme={theme}
+          onTheme={onTheme}
+          onCreate={() => setStep({ name: 'password', mode: 'create' })}
+          onImport={() => setStep({ name: 'password', mode: 'import' })}
+        />
       );
 
     case 'password':
@@ -98,7 +114,8 @@ function PasswordStep({
   const { busy, error, act } = useAction();
   const tooShort = pw.length > 0 && pw.length < MIN_PASSWORD_LENGTH;
   const mismatch = pw2.length > 0 && pw !== pw2;
-  const valid = pw.length >= MIN_PASSWORD_LENGTH && pw === pw2;
+  const [understood, setUnderstood] = useState(false);
+  const valid = pw.length >= MIN_PASSWORD_LENGTH && pw === pw2 && understood;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -108,7 +125,8 @@ function PasswordStep({
   return (
     <form className="contents" onSubmit={submit}>
       <Screen
-        title="Set a password"
+        title="Create a password"
+        subtitle="Unlocks Ananth Wallet on this device only."
         onBack={onBack}
         footer={
           <Button type="submit" className="flex-1" disabled={!valid || busy}>
@@ -116,17 +134,12 @@ function PasswordStep({
           </Button>
         }
       >
-        <p className="text-sm text-muted">
-          This password unlocks the wallet on this computer only. It cannot recover your wallet; the
-          recovery phrase does that.
-        </p>
         <Field
-          label="Password"
-          hint={`At least ${MIN_PASSWORD_LENGTH} characters`}
-          error={tooShort ? `At least ${MIN_PASSWORD_LENGTH} characters` : null}
+          label="Create new password"
+          hint={`Must be at least ${MIN_PASSWORD_LENGTH} characters`}
+          error={tooShort ? `Must be at least ${MIN_PASSWORD_LENGTH} characters` : null}
         >
-          <Input
-            type="password"
+          <PasswordInput
             autoFocus
             autoComplete="new-password"
             value={pw}
@@ -134,13 +147,15 @@ function PasswordStep({
           />
         </Field>
         <Field label="Confirm password" error={mismatch ? 'Passwords do not match' : null}>
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={pw2}
             onChange={(e) => setPw2(e.target.value)}
           />
         </Field>
+        <CheckBox checked={understood} onChange={setUnderstood}>
+          If I lose this password, I will need my recovery phrase to get back into my wallet.
+        </CheckBox>
         {error && <Banner tone="danger">{error}</Banner>}
       </Screen>
     </form>
@@ -163,6 +178,7 @@ function ShowPhrase({
   return (
     <Screen
       title="Your recovery phrase"
+      subtitle="The only way to restore your wallet."
       onBack={onBack}
       footer={
         <Button className="flex-1" disabled={!revealed || !saved} onClick={onNext}>
@@ -175,44 +191,30 @@ function ShowPhrase({
         take your funds. ananth-wallet will never ask for them.
       </Banner>
       {revealed ? (
-        <ol className="grid grid-cols-3 gap-2">
-          {words.map((w, i) => (
-            <li
-              key={i}
-              className="flex gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 font-mono text-xs"
-            >
-              <span className="w-4 text-right text-muted">{i + 1}</span>
-              <span>{w}</span>
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol className="grid grid-cols-3 gap-2">
+            {words.map((w, i) => (
+              <li
+                key={i}
+                className="flex gap-1.5 rounded-xl border border-border bg-bg px-2 py-1.5 font-mono text-xs"
+              >
+                <span className="w-4 text-right text-muted">{i + 1}</span>
+                <span>{w}</span>
+              </li>
+            ))}
+          </ol>
+          <PhraseActions mnemonic={mnemonic} />
+        </>
       ) : (
         <Button variant="secondary" onClick={() => setRevealed(true)}>
           Show recovery phrase
         </Button>
       )}
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={saved}
-          onChange={(e) => setSaved(e.target.checked)}
-          disabled={!revealed}
-        />
+      <CheckBox checked={saved} onChange={setSaved} disabled={!revealed}>
         I have written down my recovery phrase.
-      </label>
+      </CheckBox>
     </Screen>
   );
-}
-
-function pickPositions(count: number, total: number): number[] {
-  const picked = new Set<number>();
-  const rand = new Uint32Array(1);
-  while (picked.size < count) {
-    crypto.getRandomValues(rand);
-    picked.add(rand[0]! % total);
-  }
-  return [...picked].sort((a, b) => a - b);
 }
 
 function ConfirmPhrase({
@@ -226,39 +228,104 @@ function ConfirmPhrase({
 }) {
   const words = mnemonic.split(' ');
   const [positions] = useState(() => pickPositions(3, words.length));
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  // The hidden words, shuffled, as buttons to choose from.
+  const [choices] = useState(() => shuffled(positions.map((p) => words[p]!)));
+  const [picks, setPicks] = useState<Picks>({});
+  const [selected, setSelected] = useState<number | null>(null);
   const { busy, error, act } = useAction();
-  const allCorrect = positions.every((p) => (answers[p] ?? '').trim().toLowerCase() === words[p]);
+
+  const active = selected ?? firstEmpty(positions, picks);
+  const filled = allFilled(positions, picks);
+  const correct = allCorrect(words, positions, picks, choices);
+  const usedChoices = new Set(Object.values(picks));
+
+  const place = (choice: number) => {
+    if (active === null) return;
+    setPicks({ ...picks, [active]: choice });
+    setSelected(null);
+  };
+  const clear = (pos: number) => {
+    setPicks({ ...picks, [pos]: undefined });
+    setSelected(pos);
+  };
 
   return (
     <form
       className="contents"
       onSubmit={(e) => {
         e.preventDefault();
-        if (allCorrect) void act(onConfirmed);
+        if (correct) void act(onConfirmed);
       }}
     >
       <Screen
-        title="Confirm your phrase"
+        title="Confirm your recovery phrase"
+        subtitle="Select the missing words in the correct order."
         onBack={onBack}
         footer={
-          <Button type="submit" className="flex-1" disabled={!allCorrect || busy}>
+          <Button type="submit" className="flex-1" disabled={!correct || busy}>
             {busy ? 'Creating wallet…' : 'Create wallet'}
           </Button>
         }
       >
-        <p className="text-sm text-muted">Enter these words from your recovery phrase.</p>
-        {positions.map((p, i) => (
-          <Field key={p} label={`Word #${p + 1}`}>
-            <Input
-              autoFocus={i === 0}
-              autoComplete="off"
-              spellCheck={false}
-              value={answers[p] ?? ''}
-              onChange={(e) => setAnswers({ ...answers, [p]: e.target.value })}
-            />
-          </Field>
-        ))}
+        <ol className="grid grid-cols-3 gap-2">
+          {words.map((w, i) => {
+            const hidden = positions.includes(i);
+            const pick = picks[i];
+            if (!hidden) {
+              return (
+                <li
+                  key={i}
+                  aria-label={`Word ${i + 1}, hidden`}
+                  className="flex h-12 items-center gap-1.5 rounded-xl border border-border/60 bg-bg/50 px-3 text-sm text-muted/60"
+                >
+                  <span>{i + 1}.</span>
+                  <span aria-hidden className="truncate tracking-widest">
+                    {'•'.repeat(w.length)}
+                  </span>
+                </li>
+              );
+            }
+            return (
+              <li key={i}>
+                <button
+                  type="button"
+                  aria-label={
+                    pick === undefined ? `Word ${i + 1}, empty` : `Word ${i + 1}: ${choices[pick]}`
+                  }
+                  onClick={() => (pick === undefined ? setSelected(i) : clear(i))}
+                  className={`flex h-12 w-full items-center gap-1.5 rounded-xl border px-3 text-sm transition-colors duration-fast ${
+                    active === i ? 'border-fg bg-surface-2' : 'border-border bg-surface-2'
+                  }`}
+                >
+                  <span className="text-muted">{i + 1}.</span>
+                  {pick !== undefined && (
+                    <span className="truncate font-medium text-fg">{choices[pick]}</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {choices.map((word, i) => (
+            <Button
+              key={i}
+              variant="secondary"
+              className="h-14"
+              disabled={usedChoices.has(i) || active === null}
+              onClick={() => place(i)}
+            >
+              {word}
+            </Button>
+          ))}
+        </div>
+
+        {filled && !correct && (
+          <Banner tone="warning">
+            These are not in the right order. Tap a word in the grid to take it out, then try again.
+          </Banner>
+        )}
         {error && <Banner tone="danger">{error}</Banner>}
       </Screen>
     </form>
@@ -296,6 +363,7 @@ function ImportPhrase({
     >
       <Screen
         title="Import wallet"
+        subtitle="Use the recovery phrase of an existing wallet."
         onBack={onBack}
         footer={
           <Button type="submit" className="flex-1" disabled={!valid || busy}>

@@ -12,7 +12,7 @@ export function SiteHeader({ origin, compact = false }: { origin: string; compac
           Requested by <span className="break-all font-semibold text-fg">{url.host}</span>
         </p>
       ) : (
-        <div className="rounded-md border border-border bg-surface p-3 text-center">
+        <div className="rounded-xl border border-border bg-bg p-3 text-center">
           <p className="break-all text-base font-semibold">{url.host}</p>
           <p className="break-all text-xs text-muted">{origin}</p>
         </div>

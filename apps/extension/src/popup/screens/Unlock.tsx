@@ -5,7 +5,7 @@ import {
   unknownWords,
 } from '@ananth-wallet/vault';
 import { useState } from 'react';
-import { Banner, Button, Field, Input, Screen, TextArea } from '../ui';
+import { Banner, Button, CheckBox, Field, PasswordInput, Screen, TextArea } from '../ui';
 import { useAction } from '../wallet';
 import { call, type WalletState } from '../../shared/messages';
 
@@ -32,17 +32,17 @@ export function Unlock({
       }}
     >
       <Screen
-        title="ananth-wallet"
+        title="Welcome back"
+        subtitle="Unlock Ananth Wallet on this device."
         footer={
           <Button type="submit" className="flex-1" disabled={!pw || busy}>
             {busy ? 'Unlocking…' : 'Unlock'}
           </Button>
         }
       >
-        <div className="flex flex-1 flex-col justify-center gap-3">
+        <div className="flex flex-1 flex-col gap-3">
           <Field label="Password">
-            <Input
-              type="password"
+            <PasswordInput
               autoFocus
               autoComplete="current-password"
               value={pw}
@@ -105,6 +105,7 @@ function ResetWallet({ onBack, onDone }: { onBack: () => void; onDone: (s: Walle
     >
       <Screen
         title="Reset with recovery phrase"
+        subtitle="Restore your wallet with a new password."
         onBack={onBack}
         footer={
           <Button
@@ -132,8 +133,7 @@ function ResetWallet({ onBack, onDone }: { onBack: () => void; onDone: (s: Walle
           />
         </Field>
         <Field label="New password" hint={`At least ${MIN_PASSWORD_LENGTH} characters`}>
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
@@ -143,22 +143,15 @@ function ResetWallet({ onBack, onDone }: { onBack: () => void; onDone: (s: Walle
           label="Confirm new password"
           error={pw2 && pw !== pw2 ? 'Passwords do not match' : null}
         >
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={pw2}
             onChange={(e) => setPw2(e.target.value)}
           />
         </Field>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={understood}
-            onChange={(e) => setUnderstood(e.target.checked)}
-          />
+        <CheckBox checked={understood} onChange={setUnderstood}>
           I understand this replaces the wallet in this browser.
-        </label>
+        </CheckBox>
         {error && <Banner tone="danger">{error}</Banner>}
       </Screen>
     </form>
