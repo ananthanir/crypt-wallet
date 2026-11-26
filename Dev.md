@@ -133,7 +133,7 @@ crypt-wallet/
 │   ├── networks/                  Built-in networks, tokens, custom networks, snapshots
 │   └── decoder/                   Offline calldata / message / typed-data decoding + warnings
 ├── scripts/
-│   ├── build-icons.mjs            Renders the PNG icons without image libraries
+│   ├── build-icons.mjs            Renders all icons from the infinity sign, no image libraries
 │   └── data/                      Builds the offline datasets (selectors, chains, tokens)
 ├── data/                          Dataset docs; raw/ holds git-ignored download caches
 ├── plan.md                        Original plan and decisions
@@ -637,7 +637,8 @@ requests not from frame 0, so embedded iframes can't use the wallet.
   - **Settings:** animations (minimal/off), auto-lock (1–1440 minutes), show testnets, online
     function lookup (off by default), reveal recovery phrase (password), connected sites
     (revoke), networks and RPCs, decoder status.
-  - **Networks:** add custom networks, use your own RPC for built-ins, remove networks.
+  - **Networks:** add custom networks, use your own RPC for built-ins, remove networks. Every row shows the full RPC URLs in the order they are tried, and the block explorer.
+  - **Token details:** tapping a token in Home opens its details: balance, name, symbol, decimals, network, where it came from (built in or added by you), the full contract address with copy and explorer link, the copycat warning, and Send / Remove (Remove only for tokens you added).
 
 ### 12.2 Approval window (`src/approval/`)
 
@@ -776,9 +777,13 @@ hidden characters. Output: `packages/networks/src/data/tokens.json` (committed).
 
 ### 13.4 Icons
 
-`node scripts/build-icons.mjs` draws the logo (blue rounded square, white "A") at 16, 32, 48 and
-128 px and writes PNGs by hand (polygons filled with 8×8 supersampling for smooth edges, then encoded
-with `deflateSync` and `crc32` from `node:zlib`), so there's no image library dependency.
+`node scripts/build-icons.mjs` renders every icon from the welcome page's low-poly infinity sign (it imports `screens/infinity.ts`), on a transparent background:
+
+- `apps/extension/public/icons/icon-{16,32,48,128}.png`, the extension and toolbar icons;
+- `assets/infinity-128.png`, the same 128 px image for store listings;
+- `apps/extension/src/inpage/wallet-icon.ts`, a square SVG data URI that dapps show in their wallet list (EIP-6963). Do not edit it by hand.
+
+Small sizes use fewer, larger triangles, a thicker ribbon and brighter colours, so the shape still reads on light and dark toolbars. PNGs are written by hand (triangles filled with 8×8 supersampling for smooth edges, then encoded with `deflateSync` and `crc32` from `node:zlib`), so there is no image library dependency. Re-run the script after changing the geometry.
 
 ---
 

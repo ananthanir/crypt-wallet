@@ -33,8 +33,9 @@ const LIGHT = normalize([-0.55, -0.65, 0.55]);
 
 /**
  * @param segments how many pieces the ribbon is cut into along its length
+ * @param thickness ribbon width multiplier (small renderings such as icons need it thicker)
  */
-export function infinityFacets(segments = 36): Facet[] {
+export function infinityFacets(segments = 36, thickness = 1): Facet[] {
   const { width: W, height: H } = INFINITY_VIEWBOX;
   const cx = W / 2;
   const cy = H / 2;
@@ -58,7 +59,7 @@ export function infinityFacets(segments = 36): Facet[] {
     const len = Math.hypot(tx, ty) || 1;
     const [nx, ny] = [-ty / len, tx / len];
     // Thinner where the strands cross, so the ribbon looks twisted.
-    const half = 30 * (0.5 + 0.5 * Math.abs(Math.cos(t)));
+    const half = thickness * 30 * (0.5 + 0.5 * Math.abs(Math.cos(t)));
     // The strand at t = π/2 passes over the one at 3π/2.
     const z = 40 * Math.sin(t);
     rows.push([

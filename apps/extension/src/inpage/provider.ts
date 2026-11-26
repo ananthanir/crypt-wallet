@@ -13,6 +13,7 @@ import {
   type ProviderEvent,
   type RpcResponse,
 } from '../shared/provider-protocol';
+import { WALLET_ICON } from './wallet-icon';
 
 export const WALLET_NAME = 'ananth-wallet';
 /**
@@ -20,11 +21,7 @@ export const WALLET_NAME = 'ananth-wallet';
  * Dapps use it to remember which wallet the user picked.
  */
 export const WALLET_RDNS = 'io.github.ananth-wallet';
-export const WALLET_ICON =
-  'data:image/svg+xml;base64,' +
-  btoa(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#2f5bea"/><path d="M48 20 26 76h11l4-11h14l4 11h11L48 20Zm-4 36 4-12 4 12h-8Z" fill="#fff"/></svg>',
-  );
+export { WALLET_ICON };
 
 type Listener = (...args: unknown[]) => void;
 

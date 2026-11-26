@@ -1,4 +1,4 @@
-import { explorerLink, impersonatedToken } from '@ananth-wallet/networks';
+import { explorerLink, impersonatedToken, type Token } from '@ananth-wallet/networks';
 import { useNetwork, useNetworks } from '../../shared/networks-context';
 import { useEffect, useState } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
@@ -11,10 +11,12 @@ import { ManageNetworks } from './ManageNetworks';
 import { Receive } from './Receive';
 import { Send } from './Send';
 import { Settings } from './Settings';
+import { TokenDetails } from './TokenDetails';
 
 type View =
   | { name: 'main' }
   | { name: 'send'; asset: Asset }
+  | { name: 'token'; token: Token; balance: string | null }
   | { name: 'receive' }
   | { name: 'settings' }
   | { name: 'addToken' }
@@ -31,6 +33,17 @@ export function Home() {
   switch (view.name) {
     case 'send':
       return <Send initialAsset={view.asset} onDone={back} />;
+    case 'token':
+      return (
+        <TokenDetails
+          token={view.token}
+          balance={view.balance}
+          onBack={back}
+          onSend={() =>
+            setView({ name: 'send', asset: { kind: 'erc20', address: view.token.address } })
+          }
+        />
+      );
     case 'receive':
       return <Receive onBack={back} />;
     case 'settings':
@@ -164,9 +177,7 @@ function Main({ go }: { go: (v: View) => void }) {
             {b?.tokens.map(({ token, balance }) => (
               <button
                 key={token.address}
-                onClick={() =>
-                  go({ name: 'send', asset: { kind: 'erc20', address: token.address } })
-                }
+                onClick={() => go({ name: 'token', token, balance })}
                 className="flex items-center justify-between rounded-xl bg-bg px-4 py-3 text-left transition-colors duration-fast hover:bg-surface-2"
               >
                 <span className="flex flex-col">

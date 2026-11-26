@@ -1,18 +1,13 @@
 /** Settings → Networks: add custom networks, use your own RPC for built-ins, remove networks. */
 import type { NetworkInfo } from '@ananth-wallet/networks';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { NetworkFormInput } from '../../shared/messages';
 import { useNetworks } from '../../shared/networks-context';
 import { Banner, Button, Field, Input, Screen } from '../ui';
 import { useAction, useWallet } from '../wallet';
 
-const host = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
+/** A URL as shown in a row: without the https:// every one of them starts with. Hover for all of it. */
+const shown = (url: string) => url.replace(/^https:\/\//, '');
 
 export function ManageNetworks({ onBack }: { onBack: () => void }) {
   const networks = useNetworks();
@@ -29,8 +24,8 @@ export function ManageNetworks({ onBack }: { onBack: () => void }) {
       }
     >
       <p className="text-xs text-muted">
-        Built-in networks use free public RPCs, which can see your IP address and addresses. You can
-        use your own RPC instead.
+        Built-in networks use free public RPCs, tried in order, which can see your IP address and
+        addresses. You can use your own RPC instead.
       </p>
       <ul className="flex flex-col gap-2">
         {networks.map((n) => (
@@ -48,7 +43,7 @@ function NetworkRow({ n }: { n: NetworkInfo }) {
   const { busy, error, act } = useAction();
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
+    <li className="flex flex-col gap-1.5 rounded-xl bg-bg px-4 py-2.5 text-sm">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block font-medium">
@@ -56,9 +51,8 @@ function NetworkRow({ n }: { n: NetworkInfo }) {
             {n.testnet && <span className="ml-1.5 text-xs text-warning">testnet</span>}
             {n.custom && <span className="ml-1.5 text-xs text-muted">added</span>}
           </span>
-          <span className="block truncate text-xs text-muted">
-            Chain {n.chainId} · {n.rpcUrls.map(host).join(', ')}
-            {n.rpcOverridden && ' (your RPC)'}
+          <span className="block text-xs text-muted">
+            Chain {n.chainId} · {n.nativeCurrency.symbol}
           </span>
         </span>
         {n.custom ? (
@@ -76,6 +70,26 @@ function NetworkRow({ n }: { n: NetworkInfo }) {
           </Button>
         )}
       </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+        {n.rpcUrls.map((u, i) => (
+          <Fragment key={u}>
+            <dt className="text-muted">
+              {n.rpcOverridden ? 'Your RPC' : n.rpcUrls.length > 1 ? `RPC ${i + 1}` : 'RPC'}
+            </dt>
+            <dd className="break-all font-mono" title={u}>
+              {shown(u)}
+            </dd>
+          </Fragment>
+        ))}
+        {n.explorerUrl && (
+          <>
+            <dt className="text-muted">Explorer</dt>
+            <dd className="break-all font-mono" title={n.explorerUrl}>
+              {shown(n.explorerUrl)}
+            </dd>
+          </>
+        )}
+      </dl>
       {editing && (
         <form
           className="flex flex-col gap-2"
