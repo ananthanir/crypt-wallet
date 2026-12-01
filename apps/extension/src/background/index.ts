@@ -16,7 +16,7 @@ import {
   saveCustomNetwork,
   setRpcOverride,
 } from './network-registry';
-import { verifyRpc } from './rpc';
+import { readChainId, verifyRpc } from './rpc';
 import { isOwnExtensionPage } from './sender';
 import { serialized } from './serial';
 import { ensureSelectorDb } from './selector-db';
@@ -44,7 +44,9 @@ import { installApprovalWindowTracking, nextApproval, settleApproval } from './a
 import { notifyAccountsChanged, notifyChainChanged, trackTab } from './events';
 import { listSites, revokeSite } from './permissions';
 import { handleProviderRequest, isAllowedOrigin } from './provider';
-import { confirmSend, discardPrepared, prepareSend, SendError } from './send';
+import { getTxDetails } from './receipt';
+import { makeResolver } from './resolve';
+import { confirmSend, discardPrepared, prepareSend, SendError, shortError } from './send';
 import {
   getKeyring,
   installAutoLock,
@@ -57,6 +59,7 @@ import {
 import {
   accountName,
   clearWalletData,
+  getActivity,
   getPrefs,
   getStoredVault,
   sameAddress,
@@ -132,6 +135,15 @@ async function addNetwork(input: NetworkFormInput, addedBy: string): Promise<voi
     throw new SendError(e.message);
   });
   await saveCustomNetwork({ ...def, multicall3, addedAt: Date.now(), addedBy });
+}
+
+/** An RPC URL typed by the user, validated (https, or http on this machine) and normalised. */
+function checkedRpcUrl(input: string): string {
+  try {
+    return parseRpcUrl(input);
+  } catch (e) {
+    throw new SendError((e as Error).message);
+  }
 }
 
 async function ownAddresses(): Promise<Address[]> {
@@ -268,18 +280,19 @@ const handlers: Handlers = {
       await setRpcOverride(chainId, null);
       return walletState();
     }
-    let url: string;
-    try {
-      url = parseRpcUrl(rpcUrl);
-    } catch (e) {
-      throw new SendError((e as Error).message);
-    }
+    const url = checkedRpcUrl(rpcUrl);
     await verifyRpc(url, chainId).catch((e: Error) => {
       throw new SendError(e.message);
     });
     await setRpcOverride(chainId, url);
     return walletState();
   },
+
+  'network:detectChainId': async ({ rpcUrl }) => ({
+    chainId: await readChainId(checkedRpcUrl(rpcUrl)).catch((e: Error) => {
+      throw new SendError(e.message);
+    }),
+  }),
 
   'decoder:status': async () => {
     await ensureSelectorDb();
@@ -350,6 +363,22 @@ const handlers: Handlers = {
   'activity:get': async ({ chainId, address }) => {
     assertKnownChain(chainId);
     return getActivityFor(chainId, address);
+  },
+
+  'activity:details': async ({ chainId, hash }) => {
+    assertKnownChain(chainId);
+    const record = (await getActivity()).find((r) => r.chainId === chainId && r.hash === hash);
+    if (!record) throw new SendError('That transaction is not in your activity');
+    const prefs = await getPrefs();
+    const own = (await requireKeyring())
+      .getAccounts()
+      .map((a) => ({ address: a.address, name: accountName(prefs, a.address, a.index) }));
+    return getTxDetails(chainId, record.hash, makeResolver(chainId, own), [
+      record.from,
+      record.recipient,
+    ]).catch((e: unknown) => {
+      throw new SendError(`The network did not answer: ${shortError(e)}`);
+    });
   },
 
   'approval:next': async () => nextApproval(),

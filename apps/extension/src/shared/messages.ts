@@ -139,6 +139,45 @@ export interface TxRecord {
   origin?: string;
 }
 
+/** A token or NFT that moved in a transaction, read from the receipt's event logs. */
+export interface TxTransfer {
+  token: Address;
+  from: Address;
+  to: Address;
+  /** Ready to show: "250 TST", "Some Collection #12", or raw units for an unknown token. */
+  amount: string;
+  /** The token uses a well-known symbol but is not the verified token with that name. */
+  copycat: boolean;
+}
+
+/** What the chain says about one transaction. Amounts are decimal strings in base units. */
+export interface TxDetails {
+  /** notFound: the node knows neither the transaction nor a receipt for it. */
+  status: TxStatus | 'notFound';
+  /** Where it was sent. Null if unknown, or if the transaction deploys a contract. */
+  to: Address | null;
+  /** The contract it deployed (known once mined). */
+  deployed: Address | null;
+  nonce: number | null;
+  gasLimit: string | null;
+  /** The rest is null until the transaction is mined. */
+  blockNumber: string | null;
+  /** The block's time, in Unix milliseconds. */
+  minedAt: number | null;
+  confirmations: number | null;
+  gasUsed: string | null;
+  /** Wei actually paid per unit of gas. */
+  gasPrice: string | null;
+  /** Total network fee paid, including the L1 data fee on OP-stack networks. */
+  fee: string | null;
+  l1Fee: string | null;
+  transfers: TxTransfer[];
+  /** How many more transfers there are than the ones listed. */
+  moreTransfers: number;
+  /** Names for the addresses above: your accounts, known contracts and tokens. */
+  labels: Record<string, string>;
+}
+
 export interface SitePermission {
   origin: string;
   accounts: Address[];
@@ -241,6 +280,8 @@ export interface Api {
   'network:remove': { params: { chainId: number }; result: WalletState };
   /** Use your own RPC for a built-in network (null = back to the defaults). */
   'network:setRpc': { params: { chainId: number; rpcUrl: string | null }; result: WalletState };
+  /** Ask an RPC which chain it serves, to fill in the "Add a network" form. */
+  'network:detectChainId': { params: { rpcUrl: string }; result: { chainId: number } };
   'decoder:status': { params: null; result: DecoderStatus };
   /** Forgot password: replace the vault with one imported from the recovery phrase. */
   'wallet:resetWithPhrase': { params: { mnemonic: string; password: string }; result: WalletState };
@@ -253,6 +294,8 @@ export interface Api {
   'tx:confirm': { params: { id: string }; result: { hash: Hex } };
   'tx:discard': { params: { id: string }; result: null };
   'activity:get': { params: { chainId: number; address: Address }; result: TxRecord[] };
+  /** The receipt of one transaction in the wallet's activity. */
+  'activity:details': { params: { chainId: number; hash: Hex }; result: TxDetails };
   'approval:next': { params: null; result: ApprovalView | null };
   'approval:resolve': {
     params: { id: string; approved: boolean; accounts?: Address[] };

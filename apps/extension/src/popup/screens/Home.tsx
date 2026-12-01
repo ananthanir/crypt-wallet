@@ -1,14 +1,17 @@
-import { explorerLink, impersonatedToken, type Token } from '@ananth-wallet/networks';
+import { impersonatedToken, type Token } from '@ananth-wallet/networks';
 import { useNetwork, useNetworks } from '../../shared/networks-context';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
 import type { AccountInfo, Asset, TxRecord } from '../../shared/messages';
-import { Banner, Button, CopyButton, Input, Placeholder, Screen } from '../ui';
+import { Banner, Button, CopyButton, Input, Placeholder, Screen, TestnetBadge } from '../ui';
 import { isExpandedView, openExpandedView } from '../../shared/expanded';
 import { useAction, useLoader, useWallet } from '../wallet';
+import { ActivityDetails } from './ActivityDetails';
 import { AddToken } from './AddToken';
+import { activityTitle, formatTime, shortTime, StatusIcon, TX_STATUS } from './tx-status';
 import { ManageNetworks } from './ManageNetworks';
 import { Receive } from './Receive';
+import { RefreshButton } from './RefreshButton';
 import { Send } from './Send';
 import { Settings } from './Settings';
 import { TokenDetails } from './TokenDetails';
@@ -17,6 +20,7 @@ type View =
   | { name: 'main' }
   | { name: 'send'; asset: Asset }
   | { name: 'token'; token: Token; balance: string | null }
+  | { name: 'transaction'; record: TxRecord }
   | { name: 'receive' }
   | { name: 'settings' }
   | { name: 'addToken' }
@@ -26,11 +30,20 @@ type View =
 
 const REFRESH_MS = 20_000;
 
+/** Load something again; resolves to whether it worked. */
+type Reload = () => Promise<boolean>;
+
+type Tab = 'tokens' | 'activity';
+
 export function Home() {
   const [view, setView] = useState<View>({ name: 'main' });
+  // Kept here so that coming back from a transaction returns to the Activity tab.
+  const [tab, setTab] = useState<Tab>('tokens');
   const back = () => setView({ name: 'main' });
 
   switch (view.name) {
+    case 'transaction':
+      return <ActivityDetails record={view.record} onBack={back} />;
     case 'send':
       return <Send initialAsset={view.asset} onDone={back} />;
     case 'token':
@@ -57,7 +70,7 @@ export function Home() {
     case 'manageNetworks':
       return <ManageNetworks onBack={() => setView({ name: 'networks' })} />;
     case 'main':
-      return <Main go={setView} />;
+      return <Main go={setView} tab={tab} setTab={setTab} />;
   }
 }
 
@@ -68,11 +81,18 @@ function useSelected(): { account: AccountInfo; chainId: number } {
   return { account, chainId: state.prefs.chainId };
 }
 
-function Main({ go }: { go: (v: View) => void }) {
+function Main({
+  go,
+  tab,
+  setTab,
+}: {
+  go: (v: View) => void;
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+}) {
   const { run } = useWallet();
   const { account, chainId } = useSelected();
   const net = useNetwork(chainId);
-  const [tab, setTab] = useState<'tokens' | 'activity'>('tokens');
 
   const balances = useLoader(
     () => run('balances:get', { chainId, address: account.address }),
@@ -84,6 +104,14 @@ function Main({ go }: { go: (v: View) => void }) {
     return () => clearInterval(t);
   }, [reload]);
 
+  // Set by the Activity tab while it is open (it loads afresh whenever it is opened).
+  const activityReload = useRef<Reload | null>(null);
+  /** Fetch everything shown for this network and account again. True if it all loaded. */
+  const refresh = async () => {
+    const results = await Promise.all([reload(), activityReload.current?.() ?? true]);
+    return results.every(Boolean);
+  };
+
   const b = balances.data;
 
   return (
@@ -94,21 +122,24 @@ function Main({ go }: { go: (v: View) => void }) {
           className="h-12 min-w-0 flex-col items-start justify-center gap-0 px-2"
           onClick={() => go({ name: 'accounts' })}
         >
-          <span className="truncate text-sm font-semibold text-fg">{account.name}</span>
+          <span className="max-w-full truncate text-sm font-semibold text-fg">{account.name}</span>
           <span className="font-mono text-[11px]">{shortAddress(account.address)}</span>
         </Button>
         <span className="flex-1" />
+        {/* Keyed by network and account, so its tick never carries over to another one. */}
+        <RefreshButton key={`${chainId}:${account.address}`} onRefresh={refresh} />
         <Button
           variant="secondary"
-          className="h-9 max-w-[140px] truncate text-xs"
+          className="h-9 min-w-0 max-w-[140px] px-3 text-xs"
+          title={net.name}
           onClick={() => go({ name: 'networks' })}
         >
-          {net.name}
+          <span className="truncate">{net.name}</span>
         </Button>
         {!isExpandedView() && (
           <Button
             variant="ghost"
-            className="h-9 w-9 px-0"
+            className="h-9 w-9 shrink-0 px-0"
             aria-label="Open in a tab"
             title="Open in a tab"
             onClick={() => void openExpandedView().then(() => window.close())}
@@ -118,7 +149,7 @@ function Main({ go }: { go: (v: View) => void }) {
         )}
         <Button
           variant="ghost"
-          className="h-9 w-9 px-0"
+          className="h-9 w-9 shrink-0 px-0"
           aria-label="Settings"
           onClick={() => go({ name: 'settings' })}
         >
@@ -138,7 +169,7 @@ function Main({ go }: { go: (v: View) => void }) {
           ) : (
             <Placeholder className="h-8 w-36" />
           )}
-          {net.testnet && <p className="mt-1 text-xs text-warning">Testnet: no real value</p>}
+          {net.testnet && <TestnetBadge className="mt-2">Testnet: no real value</TestnetBadge>}
         </div>
         <div className="flex gap-2">
           <Button className="w-28" onClick={() => go({ name: 'send', asset: { kind: 'native' } })}>
@@ -212,20 +243,42 @@ function Main({ go }: { go: (v: View) => void }) {
             </div>
           </div>
         ) : (
-          <Activity chainId={chainId} address={account.address} />
+          <Activity
+            chainId={chainId}
+            address={account.address}
+            reloadRef={activityReload}
+            onOpen={(record) => go({ name: 'transaction', record })}
+          />
         )}
       </div>
     </div>
   );
 }
 
-function Activity({ chainId, address }: { chainId: number; address: AccountInfo['address'] }) {
+function Activity({
+  chainId,
+  address,
+  reloadRef,
+  onOpen,
+}: {
+  chainId: number;
+  address: AccountInfo['address'];
+  /** Filled in while this tab is open, so the header's refresh button can reload it. */
+  reloadRef: RefObject<Reload | null>;
+  onOpen: (record: TxRecord) => void;
+}) {
   const { run } = useWallet();
   const activity = useLoader(
     () => run('activity:get', { chainId, address }),
     `${chainId}:${address}`,
   );
   const { reload, data } = activity;
+  useEffect(() => {
+    reloadRef.current = reload;
+    return () => {
+      reloadRef.current = null;
+    };
+  }, [reload, reloadRef]);
   const hasPending = data?.some((r) => r.status === 'pending');
   useEffect(() => {
     if (!hasPending) return;
@@ -250,51 +303,44 @@ function Activity({ chainId, address }: { chainId: number; address: AccountInfo[
   return (
     <ul className="flex flex-col gap-2 p-4">
       {data.map((r) => (
-        <ActivityRow key={r.hash} r={r} />
+        <ActivityRow key={r.hash} r={r} onOpen={() => onOpen(r)} />
       ))}
     </ul>
   );
 }
 
-function ActivityRow({ r }: { r: TxRecord }) {
-  const net = useNetwork(r.chainId);
-  const url = explorerLink(net.explorerUrl, 'tx', r.hash);
-  const status = {
-    pending: <span className="text-warning">Pending</span>,
-    confirmed: <span className="text-ok">Confirmed</span>,
-    failed: <span className="text-danger">Failed</span>,
-  }[r.status];
+/** One transaction; selecting it shows its receipt. */
+function ActivityRow({ r, onOpen }: { r: TxRecord; onOpen: () => void }) {
+  const status = TX_STATUS[r.status];
   return (
-    <li className="flex items-center justify-between gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
-      <span className="flex min-w-0 flex-col">
-        <span className="line-clamp-2" title={r.summary}>
-          {r.summary ??
-            `Sent ${formatAmount(BigInt(r.amount), r.asset.decimals)} ${r.asset.symbol}`}
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full items-center gap-3 rounded-xl bg-bg px-3 py-3 text-left text-sm transition-colors duration-fast hover:bg-surface-2"
+      >
+        <StatusIcon status={r.status} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="line-clamp-2" title={r.summary}>
+            {activityTitle(r)}
+          </span>
+          <span className="truncate text-xs text-muted">
+            {r.origin ? (
+              <>via {new URL(r.origin).host}</>
+            ) : (
+              <>
+                to <span className="font-mono">{shortAddress(r.recipient)}</span>
+              </>
+            )}
+          </span>
         </span>
-        <span className="truncate text-xs text-muted">
-          {r.origin ? (
-            <>via {new URL(r.origin).host}</>
-          ) : (
-            <>
-              to <span className="font-mono">{shortAddress(r.recipient)}</span>
-            </>
-          )}{' '}
-          · {new Date(r.createdAt).toLocaleString()}
+        <span className="flex shrink-0 flex-col items-end text-xs">
+          <span className={status.text}>{status.label}</span>
+          <span className="text-muted" title={formatTime(r.createdAt)}>
+            {shortTime(r.createdAt)}
+          </span>
         </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end text-xs">
-        {status}
-        {url && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="text-accent hover:underline"
-          >
-            Explorer
-          </a>
-        )}
-      </span>
+      </button>
     </li>
   );
 }
@@ -415,7 +461,7 @@ function Networks({ onBack, onManage }: { onBack: () => void; onManage: () => vo
             >
               <span>
                 {n.name}
-                {n.testnet && <span className="ml-2 text-xs text-warning">testnet</span>}
+                {n.testnet && <TestnetBadge className="ml-2" />}
               </span>
               {n.chainId === state.prefs.chainId && (
                 <span className="text-xs text-accent">selected</span>

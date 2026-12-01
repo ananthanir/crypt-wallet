@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { formatUnits, type Hex } from 'viem';
 import { formatAmount, formatExact } from '../../shared/format';
 import type { Asset, PreparedTx } from '../../shared/messages';
-import { Banner, Button, Field, FullAddress, Input, Screen } from '../ui';
+import { Banner, Button, CopyAndExplore, Field, FullAddress, Input, Screen } from '../ui';
 import { useAction, useLoader, useWallet } from '../wallet';
 
 type Step =
@@ -64,19 +64,11 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
         <Banner tone="ok">
           Transaction submitted. It will show as confirmed in Activity once included in a block.
         </Banner>
-        <Field label="Transaction hash">
-          <code className="break-all font-mono text-xs">{step.hash}</code>
-        </Field>
-        {url && (
-          <a
-            className="text-sm text-accent hover:underline"
-            href={url}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            View in block explorer
-          </a>
-        )}
+        <div className="flex shrink-0 flex-col gap-1.5 rounded-xl bg-bg px-3 py-2">
+          <p className="text-xs text-muted">Transaction hash</p>
+          <FullAddress address={step.hash} size="text-[11px]" />
+          <CopyAndExplore text={step.hash} copyLabel="Copy hash" url={url} />
+        </div>
       </Screen>
     );
   }

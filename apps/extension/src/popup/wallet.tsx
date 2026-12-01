@@ -89,14 +89,17 @@ export function useLoader<T>(load: () => Promise<T>, key: string) {
   });
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
 
+  /** Resolves to whether the load worked; it never rejects (the error is kept in state). */
   const fetchFor = useCallback((k: string, isCancelled: () => boolean = () => false) => {
     return loadRef.current().then(
       (value) => {
         if (!isCancelled()) setLoaded({ key: k, value });
+        return true;
       },
       (e: unknown) => {
         if (!isCancelled())
           setLoaded({ key: k, error: e instanceof Error ? e.message : String(e) });
+        return false;
       },
     );
   }, []);

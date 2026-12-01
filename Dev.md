@@ -287,8 +287,8 @@ without a handler is a type error.
 Methods: `state:get`, `onboarding:generate`, `onboarding:create`, `wallet:unlock`,
 `wallet:lock`, `wallet:revealMnemonic`, `wallet:resetWithPhrase`, `account:add`,
 `account:select`, `account:rename`, `network:select`, `network:add`, `network:remove`,
-`network:setRpc`, `prefs:update`, `decoder:status`, `balances:get`, `token:lookup`,
-`token:add`, `token:remove`, `tx:prepare`, `tx:confirm`, `tx:discard`, `activity:get`,
+`network:setRpc`, `network:detectChainId`, `prefs:update`, `decoder:status`, `balances:get`, `token:lookup`,
+`token:add`, `token:remove`, `tx:prepare`, `tx:confirm`, `tx:discard`, `activity:get`, `activity:details`,
 `approval:next`, `approval:resolve`, `approval:ping`, `sites:list`, `sites:revoke`.
 
 Most mutating methods return the new `WalletState`, which the UI swaps in. The popup also
@@ -535,6 +535,7 @@ about 30 s, so nothing important may live only in memory.
 | `resolve.ts`          | The decoder's `Resolver`: token info (custom list → offline snapshot → on-chain `symbol`/`decimals`/ERC-165), labels, contract-or-not, own accounts; cached per worker.                                                                                                                                                     |
 | `send.ts`             | Popup send flow: `prepareSend` (validate recipient incl. checksum, balances, gas estimate with 20% headroom for contract calls, EIP-1559 fees, OP-stack L1 fee, warnings) → `confirmSend` (signs exactly the prepared fields; single use; 5-minute expiry).                                                                 |
 | `activity.ts`         | Activity list per account and chain; refreshes pending transactions from receipts.                                                                                                                                                                                                                                          |
+| `receipt.ts`          | One transaction's receipt for the details screen: status, fee, block, time, confirmations, and token/NFT transfers decoded from the event logs.                                                                                                                                                                             |
 | `provider.ts`         | EIP-1193 dispatch for dapps: accounts, permissions, chain switch/add, signing, read-only passthrough to the RPC.                                                                                                                                                                                                            |
 | `dapp-sign.ts`        | `eth_sendTransaction`, `personal_sign`, `eth_signTypedData_v3/v4`: validate, decode, describe, queue for approval, sign on confirm.                                                                                                                                                                                         |
 | `approvals.ts`        | The approval queue and window: one window, one request at a time, queue limits, reject-all when the window closes.                                                                                                                                                                                                          |
@@ -629,7 +630,9 @@ requests not from frame 0, so embedded iframes can't use the wallet.
   - **Expanded view:** the same popup UI opened in a browser tab (`popup.html?view=expanded`) from the ⤢ button in Home's header. `src/shared/expanded.ts` builds the URL, detects the mode, and focuses an already-open expanded tab instead of opening another (via `chrome.runtime.getContexts`, which needs no extra permission). Setup always happens in this tab, because a popup that closes when you click away is a poor place to write down a recovery phrase. The background opens it on first install (`chrome.runtime.onInstalled`, reason `install`), and while no wallet exists it clears the toolbar popup (`chrome.action.setPopup({ popup: '' })`), so clicking the icon fires `chrome.action.onClicked`, which opens or focuses the tab. Creating or resetting a wallet restores the popup; this is re-applied on every worker start, install and browser startup. As a fallback, if the popup does open without a wallet, `App.tsx` opens the tab and closes itself. `popup/main.tsx` adds the `expanded` class to `<body>`, and `styles.css` swaps the fixed 360×600 size for a centred, document-width column (640 CSS px, about 860 px on screen) at full window height and scales everything up with CSS `zoom` (1.35, set by `--expanded-zoom`; the height is divided by it so the page still ends at the window's bottom edge).
   - **Home:** account picker (add, rename), network picker (testnets hidden unless enabled;
     networks you added always shown), balances (refresh every 20 s), activity (refresh every
-    6 s while something is pending), Send, Receive, Settings.
+    6 s while something is pending), a manual refresh button left of the network picker
+    (`screens/RefreshButton.tsx`: reloads balances, and activity if that tab is open; disabled
+    while loading, then a tick if everything loaded; nothing spins), Send, Receive, Settings.
   - **Send:** asset, recipient (full address, checksum checked), amount or Max → review screen
     with the exact fee → confirm.
   - **Receive:** address, QR code, explorer link.
@@ -637,7 +640,8 @@ requests not from frame 0, so embedded iframes can't use the wallet.
   - **Settings:** animations (minimal/off), auto-lock (1–1440 minutes), show testnets, online
     function lookup (off by default), reveal recovery phrase (password), connected sites
     (revoke), networks and RPCs, decoder status.
-  - **Networks:** add custom networks, use your own RPC for built-ins, remove networks. Every row shows the full RPC URLs in the order they are tried, and the block explorer.
+  - **Networks:** add custom networks, use your own RPC for built-ins, remove networks. Every row shows the full RPC URLs in the order they are tried, and the block explorer. In "Add a network" the chain ID is read from the RPC (`network:detectChainId` → `eth_chainId`) when the URL is pasted or the field loses focus, not on every keystroke, so half-typed addresses aren't contacted (`screens/useChainIdDetection.ts`). Answers for an earlier URL are ignored; Add is disabled while checking, when the typed ID disagrees with the RPC, or when the chain is already built in. Test networks are marked everywhere with the `TestnetBadge` component.
+  - **Transaction details:** tapping a row in Activity opens its receipt (`screens/ActivityDetails.tsx`, data from `background/receipt.ts`, only for transactions in your own activity). The screen is dense (`Screen compact`: back arrow beside a smaller title) so that a plain transfer fits the 360×600 popup without scrolling. First comes the transaction hash with "Copy hash" and "View on explorer" (`ExplorerLink`); then status and time, tokens and NFTs moved (decoded from the receipt's `Transfer` / `TransferSingle` logs, at most 20, copycat tokens marked "not verified"; they are what the token contracts report), full From / To addresses, block and confirmations, the fee actually paid (including the L1 data fee on OP-stack networks), gas used and price, nonce and hash. A reverted transaction is explained and its amount struck through. "Not found yet" means the node knows neither the transaction nor a receipt (just sent, dropped or replaced); an RPC failure is reported as such, not as "not found". Unfinished transactions are re-checked every 6 s. Back returns to the Activity tab.
   - **Token details:** tapping a token in Home opens its details: balance, name, symbol, decimals, network, where it came from (built in or added by you), the full contract address with copy and explorer link, the copycat warning, and Send / Remove (Remove only for tokens you added).
 
 ### 12.2 Approval window (`src/approval/`)
@@ -664,7 +668,7 @@ Tailwind 4 with CSS variables for colours and one duration token (120 ms). Only 
 
 **Design language.** A white page, a soft grey card with large rounded corners, and inside it large bold titles with a muted subtitle, labelled fields, and one main button at the bottom. Corners are rounded but never fully round: cards `rounded-3xl` (24 px), inputs, buttons, boxes and rows `rounded-xl` (12 px), small icon buttons `rounded-lg`. There are three surface levels, all CSS variables: `bg` (the page, and the white inputs, rows and chips that sit on the card), `surface` (the card), and `surface-2` (confirmation boxes and hover states inside the card). The primary button is solid `fg` on `bg` (black in light mode, white in dark mode).
 
-**Building blocks (`popup/ui.tsx`).** `Button` (variants primary, secondary, danger, ghost), `Field`, `Input`, `PasswordInput` (with a show/hide eye), `CheckBox` (the darker confirmation box), `TextArea`, `Banner`, and `Screen` (back arrow, title, optional subtitle, scrolling content, footer). `Button` and `Input` skip their default height, padding or text size when the caller sets one, because two conflicting Tailwind classes on one element are resolved by stylesheet order, not by the order in `className`.
+**Building blocks (`popup/ui.tsx`).** `CopyAndExplore` is the pair under every address or hash (receipt, token details, Receive, Sent): Copy, plus "View on explorer" (`ExplorerLink`, styled as the main button) when the network has an explorer. `Button` (variants primary, secondary, danger, ghost), `Field`, `Input`, `PasswordInput` (with a show/hide eye), `CheckBox` (the darker confirmation box), `TextArea`, `Banner`, and `Screen` (back arrow, title, optional subtitle, scrolling content, footer). `Button` and `Input` skip their default height, padding or text size when the caller sets one, because two conflicting Tailwind classes on one element are resolved by stylesheet order, not by the order in `className`.
 
 **Frame (`popup/AppFrame.tsx`).** In the expanded view it adds a top bar (wordmark left, theme switch right) and centres the card (at most 30 rem wide, up to 52 rem tall). In the toolbar popup and the approval window there is no top bar and the card fills the window with a small margin, so every screen looks the same at 360 px wide. The expanded view scales everything up with CSS `zoom` (1.2, `--expanded-zoom`; the height is divided by it so the page still ends at the bottom edge).
 
@@ -825,7 +829,8 @@ keys exist briefly as JavaScript strings while signing.
   - **extension:** provider behaviour, formatting, the storage serializer, approval queue
     limits.
 - Live tests (`*.live.test.ts`) are skipped unless `LIVE=1`; they check every built-in RPC,
-  default token and known contract against real chains and Sourcify.
+  default token and known contract against real chains and Sourcify, and read a recent
+  token-moving transaction on Ethereum and Base for the activity details (`receipt.live`).
 - Manual testing was done against a local chain (chain 1337 at `127.0.0.1:8545`): native sends,
   Max sends, deploying an OpenZeppelin ERC-20, transfers, approve/revoke, a reverting
   transfer, adding a token. Use only test wallets.

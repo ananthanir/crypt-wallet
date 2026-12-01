@@ -3,8 +3,9 @@ import type { NetworkInfo } from '@ananth-wallet/networks';
 import { Fragment, useState } from 'react';
 import type { NetworkFormInput } from '../../shared/messages';
 import { useNetworks } from '../../shared/networks-context';
-import { Banner, Button, Field, Input, Screen } from '../ui';
+import { Banner, Button, CheckBox, Field, Input, Screen, TestnetBadge } from '../ui';
 import { useAction, useWallet } from '../wallet';
+import { useChainIdDetection } from './useChainIdDetection';
 
 /** A URL as shown in a row: without the https:// every one of them starts with. Hover for all of it. */
 const shown = (url: string) => url.replace(/^https:\/\//, '');
@@ -48,7 +49,7 @@ function NetworkRow({ n }: { n: NetworkInfo }) {
         <span className="min-w-0 flex-1">
           <span className="block font-medium">
             {n.name}
-            {n.testnet && <span className="ml-1.5 text-xs text-warning">testnet</span>}
+            {n.testnet && <TestnetBadge className="ml-2" />}
             {n.custom && <span className="ml-1.5 text-xs text-muted">added</span>}
           </span>
           <span className="block text-xs text-muted">
@@ -154,9 +155,43 @@ function AddNetwork({ onDone }: { onDone: () => void }) {
     testnet: false,
   });
   const { busy, error, act } = useAction();
-  const set = (k: keyof NetworkFormInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm({ ...form, [k]: k === 'testnet' ? e.target.checked : e.target.value });
-  const ready = form.chainId.trim() && form.name.trim() && form.rpcUrl.trim() && form.symbol.trim();
+  const set =
+    (k: 'name' | 'chainId' | 'symbol' | 'decimals' | 'explorerUrl') =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const { value } = e.target;
+      setForm((f) => ({ ...f, [k]: value }));
+    };
+
+  const networks = useNetworks();
+  const { detection, detect, reset } = useChainIdDetection((chainId) =>
+    setForm((f) => ({ ...f, chainId })),
+  );
+  const checking = detection.status === 'checking';
+  const typedChainId = Number(form.chainId.trim() || NaN);
+  /** True while the Chain ID box still agrees with what the RPC answered. */
+  const matchesRpc = detection.status === 'found' && typedChainId === Number(detection.chainId);
+  const mismatch = detection.status === 'found' && form.chainId.trim() !== '' && !matchesRpc;
+  const existing = networks.find((n) => n.chainId === typedChainId);
+  const builtIn = existing && !existing.custom ? existing : null;
+
+  const changeRpcUrl = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rpcUrl = e.target.value;
+    // A chain ID read from the old URL says nothing about the new one.
+    setForm((f) => ({ ...f, rpcUrl, chainId: matchesRpc ? '' : f.chainId }));
+    reset();
+    // A pasted or dropped URL is complete, so ask straight away.
+    const { inputType } = e.nativeEvent as InputEvent;
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') void detect(rpcUrl);
+  };
+
+  const ready =
+    !checking &&
+    !mismatch &&
+    !builtIn &&
+    form.chainId.trim() &&
+    form.name.trim() &&
+    form.rpcUrl.trim() &&
+    form.symbol.trim();
 
   return (
     <form
@@ -185,10 +220,24 @@ function AddNetwork({ onDone }: { onDone: () => void }) {
         <Field label="Network name">
           <Input value={form.name} onChange={set('name')} autoFocus placeholder="Gnosis" />
         </Field>
-        <Field label="RPC URL" hint="https://, or http://localhost for a local node">
+        <Field
+          label="RPC URL"
+          hint={
+            checking
+              ? 'Asking the RPC for its chain ID…'
+              : 'https://, or http://localhost for a local node'
+          }
+          error={detection.status === 'failed' ? detection.message : null}
+        >
           <Input
             value={form.rpcUrl}
-            onChange={set('rpcUrl')}
+            onChange={changeRpcUrl}
+            onBlur={(e) => void detect(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || form.chainId.trim()) return;
+              e.preventDefault();
+              void detect(form.rpcUrl);
+            }}
             className="font-mono text-xs"
             spellCheck={false}
             autoComplete="off"
@@ -196,18 +245,42 @@ function AddNetwork({ onDone }: { onDone: () => void }) {
           />
         </Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Chain ID">
+          <Field
+            label="Chain ID"
+            hint={
+              checking
+                ? 'Reading…'
+                : matchesRpc
+                  ? 'Read from the RPC'
+                  : form.chainId
+                    ? undefined
+                    : 'Fills in from the RPC'
+            }
+            error={mismatch ? `The RPC is chain ${detection.chainId}` : null}
+          >
             <Input
               value={form.chainId}
               onChange={set('chainId')}
               inputMode="numeric"
-              placeholder="100"
+              placeholder={checking ? '…' : 'Auto'}
             />
           </Field>
           <Field label="Currency symbol">
             <Input value={form.symbol} onChange={set('symbol')} placeholder="xDAI" />
           </Field>
         </div>
+        {builtIn && (
+          <Banner tone="warning">
+            Chain {builtIn.chainId} is already built in as {builtIn.name}. To use this RPC for it,
+            go back and choose “Custom RPC” on {builtIn.name}.
+          </Banner>
+        )}
+        {existing?.custom && (
+          <Banner tone="info">
+            You already added chain {existing.chainId} as {existing.name}. Adding it again replaces
+            it.
+          </Banner>
+        )}
         <Field label="Currency decimals">
           <Input value={form.decimals} onChange={set('decimals')} inputMode="numeric" />
         </Field>
@@ -220,10 +293,15 @@ function AddNetwork({ onDone }: { onDone: () => void }) {
             placeholder="https://…"
           />
         </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={!!form.testnet} onChange={set('testnet')} />
+        <CheckBox
+          checked={!!form.testnet}
+          onChange={(testnet) => setForm((f) => ({ ...f, testnet }))}
+        >
           This is a test network
-        </label>
+          <span className="block text-muted">
+            Its coins have no real value. The wallet labels it as a testnet.
+          </span>
+        </CheckBox>
         {error && <Banner tone="danger">{error}</Banner>}
       </Screen>
     </form>

@@ -4,21 +4,10 @@ import {
   impersonatedToken,
   type Token,
 } from '@ananth-wallet/networks';
-import type { ReactNode } from 'react';
 import { formatAmount } from '../../shared/format';
 import { useNetwork } from '../../shared/networks-context';
-import { Banner, Button, CopyButton, FullAddress, Screen } from '../ui';
+import { Banner, Button, CopyAndExplore, DetailRow, FullAddress, Screen } from '../ui';
 import { useAction, useWallet } from '../wallet';
-
-/** One line: the label on the left, the value on the right. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 px-4 py-2 text-sm">
-      <span className="shrink-0 text-muted">{label}</span>
-      <span className="text-right">{children}</span>
-    </div>
-  );
-}
 
 /** Everything the wallet knows about one token, with the full contract address. */
 export function TokenDetails({
@@ -89,27 +78,15 @@ export function TokenDetails({
       </div>
 
       <div className="divide-y divide-border rounded-xl bg-bg">
-        <Row label="Decimals">{token.decimals}</Row>
-        <Row label="Network">
+        <DetailRow label="Decimals">{token.decimals}</DetailRow>
+        <DetailRow label="Network">
           {net.name} <span className="text-muted">(chain {token.chainId})</span>
-        </Row>
-        <Row label="Source">{builtIn ? 'Built into the wallet' : 'Added by you'}</Row>
+        </DetailRow>
+        <DetailRow label="Source">{builtIn ? 'Built into the wallet' : 'Added by you'}</DetailRow>
         <div className="flex flex-col gap-1.5 px-4 py-2 text-sm">
           <span className="text-muted">Contract address</span>
-          <FullAddress address={token.address} />
-          <div className="flex items-center gap-3">
-            <CopyButton text={token.address} label="Copy address" className="h-8 text-xs" />
-            {url && (
-              <a
-                className="text-sm text-accent hover:underline"
-                href={url}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                View in block explorer
-              </a>
-            )}
-          </div>
+          <FullAddress address={token.address} size="text-[11px]" />
+          <CopyAndExplore text={token.address} copyLabel="Copy address" url={url} />
         </div>
       </div>
     </Screen>

@@ -4,10 +4,9 @@ A calm, MetaMask-style wallet for Chrome (Manifest V3) that explains every trans
 
 Two things set it apart from other wallets:
 
-- **Almost no animation.** The only motion is a 120 ms colour fade, and you can turn it off in Settings (it also follows your OS "reduce motion" setting).
 - **No raw hex.** Calldata is decoded offline and shown as a sentence, such as "Allow Uniswap V2 Router to spend unlimited USDC", with warnings for risky requests.
 
-> Status: early (v0.1.0). Use test wallets and testnets until it has been reviewed and tested in real Chrome with real dapps.
+> Status: early (v0.1.0).
 
 ## Features
 
@@ -170,42 +169,6 @@ Load `apps/extension/dist` in Chrome (steps under Quick start) and check, on a t
 - connect to a dapp (for example Remix), switch networks, sign a message and a transaction;
 - Settings shows "Offline database: … known functions", not "not installed".
 
-#### 7. Check the zip (optional)
-
-`pnpm release` prints the zip's size and SHA-256. To see its contents, use Windows PowerShell or any zip tool (`manifest.json` must be listed with no folder or `./` in front of it):
-
-```powershell
-tar -tf release/ananth-wallet-0.1.0.zip
-```
-
-#### 8. Publish to the Chrome Web Store
-
-1. Register as a developer at the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole) (one-time registration fee).
-2. Click **New item** and upload the zip.
-3. Fill in the store listing: description, screenshots (1280×800 or 640×400), the 128 px icon, category, and a link to your privacy policy.
-4. Fill in the **Privacy** tab (see the checklist below).
-5. Submit for review. Reviews of wallet extensions can take longer than usual. To update later, bump the version, rebuild, and upload a new zip to the same item.
-
-For testers, share the zip: they unzip it, open `chrome://extensions`, enable Developer mode and use **Load unpacked** on the unzipped folder.
-
-### Before you publish: checklist
-
-- [ ] **Replace the EIP-6963 id.** `WALLET_RDNS` in [apps/extension/src/inpage/provider.ts](apps/extension/src/inpage/provider.ts) is the placeholder `io.github.ananth-wallet`. Use a reversed domain you control (for example `xyz.yourdomain` for `yourdomain.xyz`, or `io.github.<your-username>`). Dapps use it to remember which wallet a user picked, so changing it later forgets that choice.
-- [ ] **Confirm the Sourcify data terms.** The selector database comes from Sourcify's export, whose license is not stated (the Sourcify code is MIT; the dataset's terms are unconfirmed). Ask Sourcify and record the answer in [data/LICENSES.md](data/LICENSES.md). If they say no, ship without the database and rely on the built-in set plus the optional online lookup. The chain and token snapshots are MIT.
-- [ ] **Add a license for the project.** There is no `LICENSE` file yet.
-- [ ] **Write a privacy policy.** What to say (it matches what the code does):
-  - the wallet has no servers and no analytics, and collects no personal data;
-  - the vault is encrypted and stored locally; the password and keys never leave the browser;
-  - to read balances, send transactions and look up tokens, it sends your addresses and requests to the RPC for the selected network (public RPCs can see your IP address and addresses; you can use your own RPC);
-  - the optional online function lookup (off by default) sends only a 4-byte function selector to `api.4byte.sourcify.dev`.
-- [ ] **Permission justifications** for the store review:
-  - `storage`: save the encrypted vault, settings, tokens and networks locally;
-  - `alarms`: lock the wallet after the inactivity timeout;
-  - content scripts on `http://*/*` and `https://*/*`: inject the wallet provider (`window.ethereum`) so dapps can connect. They run only in the top frame and send no page content anywhere.
-  - the extension requests no host permissions and no remote code.
-- [ ] **Run the wider manual tests** that are not done yet: real Chrome with Remix and with Sepolia, and a final pass of the security review items listed in [Dev.md](Dev.md).
-- [ ] **Back up and tag.** Push the release commit and tag it, for example `git tag v0.1.0`, so the zip can be rebuilt from the same source.
-
 ## Offline data
 
 The wallet decodes transactions without network lookups. Its datasets are built by scripts that download public sources. How each dataset was obtained is in [data/README.md](data/README.md); sources and licenses are in [data/LICENSES.md](data/LICENSES.md).
@@ -237,8 +200,3 @@ The wallet decodes transactions without network lookups. Its datasets are built 
 | `pnpm data:all`                   | rebuild chains, tokens and selector database                        |
 | `$env:LIVE='1'; pnpm test <name>` | opt-in tests that hit real RPCs (`networks.live`, `contracts.live`) |
 
-## Safety notes
-
-- Use only test wallets and testnets while developing.
-- The recovery phrase and private keys exist only in the background service worker. They are never sent to the popup or to web pages, except the recovery phrase on the "reveal" screen after you enter your password.
-- "Reset with recovery phrase" on the unlock screen replaces the wallet without the old password, like other wallets' "forgot password" flow. Back up your phrase.

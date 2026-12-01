@@ -56,6 +56,24 @@ export async function multicallCompat(
   );
 }
 
+/** A one-off client for an RPC that isn't a network of the wallet (yet): short timeout, no retry. */
+const probeClient = (rpcUrl: string) =>
+  createPublicClient({ transport: http(rpcUrl, { timeout: 8_000, retryCount: 0 }) });
+
+/** Ask an RPC which chain it serves (eth_chainId). The error messages can be shown as they are. */
+export async function readChainId(rpcUrl: string): Promise<number> {
+  let chainId: number;
+  try {
+    chainId = await probeClient(rpcUrl).getChainId();
+  } catch {
+    throw new Error('The RPC did not respond. Check the URL and that the node is running.');
+  }
+  if (!Number.isSafeInteger(chainId) || chainId <= 0) {
+    throw new Error('The RPC returned an invalid chain ID.');
+  }
+  return chainId;
+}
+
 /**
  * Check an RPC before trusting it: it must answer eth_chainId with the expected chain.
  * Also reports whether Multicall3 is deployed at the canonical address.
@@ -64,17 +82,11 @@ export async function verifyRpc(
   rpcUrl: string,
   expectedChainId: number,
 ): Promise<{ multicall3: boolean }> {
-  const client = createPublicClient({ transport: http(rpcUrl, { timeout: 8_000, retryCount: 0 }) });
-  let actual: number;
-  try {
-    actual = await client.getChainId();
-  } catch {
-    throw new Error('The RPC did not respond. Check the URL and that the node is running.');
-  }
+  const actual = await readChainId(rpcUrl);
   if (actual !== expectedChainId) {
     throw new Error(`The RPC is for chain ${actual}, not chain ${expectedChainId}.`);
   }
-  const multicall3 = await client
+  const multicall3 = await probeClient(rpcUrl)
     .getCode({ address: MULTICALL3_ADDRESS })
     .then((code) => !!code && code !== '0x')
     .catch(() => false);
