@@ -47,7 +47,7 @@ import {
   settleApproval,
 } from './approvals';
 import { notifyAccountsChanged, notifyChainChanged, trackTab } from './events';
-import { listSites, revokeSite } from './permissions';
+import { listSites, revokeSite, setSiteAccounts } from './permissions';
 import { handleProviderRequest, isAllowedOrigin } from './provider';
 import { getTxDetails } from './receipt';
 import { makeResolver } from './resolve';
@@ -424,6 +424,18 @@ const handlers: Handlers = {
   'sites:revoke': async ({ origin }) => {
     if (await revokeSite(origin)) await notifyAccountsChanged(origin);
     return null;
+  },
+
+  'sites:setAccounts': async ({ origin, accounts }) => {
+    // Only accounts of this wallet, each once, in the wallet's order.
+    const own = await ownAddresses();
+    const chosen = own.filter((o) => (accounts ?? []).some((a) => sameAddress(a, o)));
+    if (chosen.length === 0)
+      throw new SendError('Choose at least one account, or disconnect the site');
+    if (!(await setSiteAccounts(origin, chosen))) throw new SendError('This site is not connected');
+    // The site learns its new account list at once (accountsChanged).
+    await notifyAccountsChanged(origin);
+    return listSites();
   },
 };
 

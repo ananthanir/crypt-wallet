@@ -290,7 +290,7 @@ Methods: `state:get`, `onboarding:generate`, `onboarding:create`, `wallet:unlock
 `network:setRpc`, `network:detectChainId`, `prefs:update`, `decoder:status`, `balances:get`, `token:lookup`,
 `token:add`, `token:remove`, `tx:prepare`, `tx:confirm`, `tx:discard`, `tx:setFees`, `activity:get`,
 `activity:details`, `approval:next`, `approval:resolve`, `approval:setFees`, `approval:ping`,
-`sites:list`, `sites:revoke`.
+`sites:list`, `sites:revoke`, `sites:setAccounts`.
 
 Most mutating methods return the new `WalletState`, which the UI swaps in. The popup also
 listens to `chrome.storage.onChanged` so changes made elsewhere (a dapp switching network,
@@ -639,6 +639,13 @@ requests not from frame 0, so embedded iframes can't use the wallet.
     6 s while something is pending), a manual refresh button left of the network picker
     (`screens/RefreshButton.tsx`: reloads balances, and activity if that tab is open; disabled
     while loading, then a tick if everything loaded; nothing spins), Send, Receive, Settings.
+    The header is one compact 48 px row: account, then line-icon buttons for refresh and
+    connected sites (globe), the network picker, open in a tab, and settings.
+  - **Connected sites** (`screens/ConnectedSites.tsx`, from the globe in Home's header or from
+    Settings): every site with permission, when it connected, an http warning, and which accounts
+    it sees. **Edit** shows a checkbox per account, Save (`sites:setAccounts`) and Disconnect
+    (`sites:revoke`). The background keeps only accounts of this wallet, refuses an empty list,
+    keeps the original connection date, and sends the site `accountsChanged` at once.
   - **Send:** asset, recipient (full address, checksum checked), amount or Max → review screen
     with the exact fee → confirm.
   - **Editing the fee** (`screens/FeeEditor.tsx`, rules in `shared/fees.ts`): the review screen and
@@ -655,7 +662,7 @@ requests not from frame 0, so embedded iframes can't use the wallet.
   - **Add token:** look up by contract address; copycat warning.
   - **Settings:** animations (minimal/off), auto-lock (1–1440 minutes), show testnets, online
     function lookup (off by default), reveal recovery phrase (password), connected sites
-    (revoke), networks and RPCs, decoder status.
+    (opens the same page), networks and RPCs, decoder status.
   - **Networks:** add custom networks, use your own RPC for built-ins, remove networks. Every row shows the full RPC URLs in the order they are tried, and the block explorer. In "Add a network" the chain ID is read from the RPC (`network:detectChainId` → `eth_chainId`) when the URL is pasted or the field loses focus, not on every keystroke, so half-typed addresses aren't contacted (`screens/useChainIdDetection.ts`). Answers for an earlier URL are ignored; Add is disabled while checking, when the typed ID disagrees with the RPC, or when the chain is already built in. Test networks are marked everywhere with the `TestnetBadge` component.
   - **Transaction details:** tapping a row in Activity opens its receipt (`screens/ActivityDetails.tsx`, data from `background/receipt.ts`, only for transactions in your own activity). The screen is dense (`Screen compact`: back arrow beside a smaller title) so that a plain transfer fits the 360×600 popup without scrolling. First comes the transaction hash with "Copy hash" and "View on explorer" (`ExplorerLink`); then status and time, tokens and NFTs moved (decoded from the receipt's `Transfer` / `TransferSingle` logs, at most 20, copycat tokens marked "not verified"; they are what the token contracts report), full From / To addresses, block and confirmations, the fee actually paid (including the L1 data fee on OP-stack networks), gas used and price, nonce and hash. A reverted transaction is explained and its amount struck through. "Not found yet" means the node knows neither the transaction nor a receipt (just sent, dropped or replaced); an RPC failure is reported as such, not as "not found". Unfinished transactions are re-checked every 6 s. Back returns to the Activity tab.
   - **Token details:** tapping a token in Home opens its details: balance, name, symbol, decimals, network, where it came from (built in or added by you), the full contract address with copy and explorer link, the copycat warning, and Send / Remove (Remove only for tokens you added).

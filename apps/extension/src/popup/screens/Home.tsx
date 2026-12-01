@@ -1,6 +1,6 @@
 import { impersonatedToken, type Token } from '@ananth-wallet/networks';
 import { useNetwork, useNetworks } from '../../shared/networks-context';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';
 import type { AccountInfo, Asset, TxRecord } from '../../shared/messages';
 import { Banner, Button, CopyButton, Input, Placeholder, Screen, TestnetBadge } from '../ui';
@@ -8,6 +8,7 @@ import { isExpandedView, openExpandedView } from '../../shared/expanded';
 import { useAction, useLoader, useWallet } from '../wallet';
 import { ActivityDetails } from './ActivityDetails';
 import { AddToken } from './AddToken';
+import { ConnectedSites, GlobeIcon } from './ConnectedSites';
 import { activityTitle, formatTime, shortTime, StatusIcon, TX_STATUS } from './tx-status';
 import { ManageNetworks } from './ManageNetworks';
 import { Receive } from './Receive';
@@ -26,7 +27,8 @@ type View =
   | { name: 'addToken' }
   | { name: 'accounts' }
   | { name: 'networks' }
-  | { name: 'manageNetworks' };
+  | { name: 'manageNetworks' }
+  | { name: 'sites' };
 
 const REFRESH_MS = 20_000;
 
@@ -69,9 +71,46 @@ export function Home() {
       return <Networks onBack={back} onManage={() => setView({ name: 'manageNetworks' })} />;
     case 'manageNetworks':
       return <ManageNetworks onBack={() => setView({ name: 'networks' })} />;
+    case 'sites':
+      return <ConnectedSites onBack={back} />;
     case 'main':
       return <Main go={setView} tab={tab} setTab={setTab} />;
   }
+}
+
+/** Line-icon settings shared by the header's symbols. */
+const ICON = {
+  viewBox: '0 0 24 24',
+  width: 17,
+  height: 17,
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+} as const;
+
+/** A small symbol button in Home's header, with its name as tooltip and accessible label. */
+function HeaderIcon({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="h-8 w-8 shrink-0 rounded-lg px-0"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
 }
 
 function useSelected(): { account: AccountInfo; chainId: number } {
@@ -116,66 +155,71 @@ function Main({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-16 shrink-0 items-center gap-1 border-b border-border px-3">
+      <header className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border px-2">
         <Button
           variant="ghost"
-          className="h-12 min-w-0 flex-col items-start justify-center gap-0 px-2"
+          className="h-10 min-w-0 flex-col items-start justify-center gap-0 rounded-lg px-2"
           onClick={() => go({ name: 'accounts' })}
         >
-          <span className="max-w-full truncate text-sm font-semibold text-fg">{account.name}</span>
-          <span className="font-mono text-[11px]">{shortAddress(account.address)}</span>
+          <span className="max-w-full truncate text-sm font-semibold leading-5 text-fg">
+            {account.name}
+          </span>
+          <span className="font-mono text-[11px] leading-4">{shortAddress(account.address)}</span>
         </Button>
         <span className="flex-1" />
         {/* Keyed by network and account, so its tick never carries over to another one. */}
         <RefreshButton key={`${chainId}:${account.address}`} onRefresh={refresh} />
+        <HeaderIcon label="Connected sites" onClick={() => go({ name: 'sites' })}>
+          <GlobeIcon size={17} />
+        </HeaderIcon>
         <Button
           variant="secondary"
-          className="h-9 min-w-0 max-w-[140px] px-3 text-xs"
+          className="ml-1 h-8 min-w-0 max-w-[120px] rounded-lg px-2.5 text-xs"
           title={net.name}
           onClick={() => go({ name: 'networks' })}
         >
           <span className="truncate">{net.name}</span>
         </Button>
         {!isExpandedView() && (
-          <Button
-            variant="ghost"
-            className="h-9 w-9 shrink-0 px-0"
-            aria-label="Open in a tab"
-            title="Open in a tab"
+          <HeaderIcon
+            label="Open in a tab"
             onClick={() => void openExpandedView().then(() => window.close())}
           >
-            ⤢
-          </Button>
+            <svg {...ICON} aria-hidden>
+              <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+            </svg>
+          </HeaderIcon>
         )}
-        <Button
-          variant="ghost"
-          className="h-9 w-9 shrink-0 px-0"
-          aria-label="Settings"
-          onClick={() => go({ name: 'settings' })}
-        >
-          ⚙
-        </Button>
+        <HeaderIcon label="Settings" onClick={() => go({ name: 'settings' })}>
+          <svg {...ICON} aria-hidden>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+          </svg>
+        </HeaderIcon>
       </header>
 
-      <section className="flex flex-col items-center gap-3 border-b border-border px-4 py-5">
-        <div className="text-center">
+      <section className="flex flex-col items-center gap-2 border-b border-border px-4 py-3">
+        <div className="flex flex-col items-center text-center">
           {b ? (
-            <p className="text-2xl font-semibold tabular-nums">
+            <p className="text-2xl font-semibold leading-8 tabular-nums">
               {formatAmount(BigInt(b.native), net.nativeCurrency.decimals)}{' '}
               <span className="text-muted">{net.nativeCurrency.symbol}</span>
             </p>
           ) : balances.error ? (
-            <p className="text-sm text-danger">Could not load balance</p>
+            <p className="text-sm leading-8 text-danger">Could not load balance</p>
           ) : (
             <Placeholder className="h-8 w-36" />
           )}
-          {net.testnet && <TestnetBadge className="mt-2">Testnet: no real value</TestnetBadge>}
+          {net.testnet && <TestnetBadge className="mt-1">Testnet: no real value</TestnetBadge>}
         </div>
         <div className="flex gap-2">
-          <Button className="w-28" onClick={() => go({ name: 'send', asset: { kind: 'native' } })}>
+          <Button
+            className="h-9 w-28"
+            onClick={() => go({ name: 'send', asset: { kind: 'native' } })}
+          >
             Send
           </Button>
-          <Button variant="secondary" className="w-28" onClick={() => go({ name: 'receive' })}>
+          <Button variant="secondary" className="h-9 w-28" onClick={() => go({ name: 'receive' })}>
             Receive
           </Button>
         </div>
@@ -188,7 +232,7 @@ function Main({
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`flex-1 py-3 capitalize transition-colors duration-fast ${
+            className={`flex-1 py-2.5 capitalize transition-colors duration-fast ${
               tab === t ? 'border-b-2 border-fg font-medium' : 'text-muted hover:text-fg'
             }`}
           >

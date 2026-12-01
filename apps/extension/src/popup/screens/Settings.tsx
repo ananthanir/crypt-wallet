@@ -11,15 +11,17 @@ import {
 } from '../ui';
 import { useAction, useLoader, useWallet } from '../wallet';
 import { ThemeSelect } from '../ThemeSelect';
+import { ConnectedSites } from './ConnectedSites';
 import { ManageNetworks } from './ManageNetworks';
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const { state, run } = useWallet();
   const { prefs } = state;
   const { error, act } = useAction();
-  const [view, setView] = useState<'main' | 'networks'>('main');
+  const [view, setView] = useState<'main' | 'networks' | 'sites'>('main');
 
   if (view === 'networks') return <ManageNetworks onBack={() => setView('main')} />;
+  if (view === 'sites') return <ConnectedSites onBack={() => setView('main')} />;
 
   return (
     <Screen
@@ -92,7 +94,11 @@ export function Settings({ onBack }: { onBack: () => void }) {
 
       <Decoding />
 
-      <ConnectedSites />
+      <NavRow
+        title="Connected sites"
+        description="Choose which accounts each site sees"
+        onClick={() => setView('sites')}
+      />
 
       <RevealPhrase />
     </Screen>
@@ -127,45 +133,6 @@ function Decoding() {
         </span>
       </CheckBox>
       {error && <Banner tone="danger">{error}</Banner>}
-    </section>
-  );
-}
-
-function ConnectedSites() {
-  const { run } = useWallet();
-  const sites = useLoader(() => run('sites:list', null), 'sites');
-  const { error, act } = useAction();
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-[15px] font-medium">Connected sites</h2>
-      {sites.data?.length === 0 && (
-        <p className="rounded-xl bg-bg px-4 py-3 text-sm text-muted">No sites connected.</p>
-      )}
-      <ul className="flex flex-col gap-2">
-        {sites.data?.map((s) => (
-          <li key={s.origin} className="flex items-center gap-2 rounded-xl bg-bg px-4 py-3 text-sm">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{new URL(s.origin).host}</span>
-              <span className="text-xs text-muted">
-                {s.accounts.length} account{s.accounts.length === 1 ? '' : 's'}
-              </span>
-            </span>
-            <Button
-              variant="secondary"
-              className="h-7 text-xs"
-              onClick={() =>
-                void act(async () => {
-                  await run('sites:revoke', { origin: s.origin });
-                  await sites.reload();
-                })
-              }
-            >
-              Disconnect
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {(error ?? sites.error) && <Banner tone="danger">{error ?? sites.error}</Banner>}
     </section>
   );
 }

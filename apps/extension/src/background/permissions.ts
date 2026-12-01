@@ -31,6 +31,18 @@ export function grantSite(origin: string, accounts: Address[]): Promise<void> {
   });
 }
 
+/** Change which accounts a connected site may see. False if the site isn't connected. */
+export function setSiteAccounts(origin: string, accounts: Address[]): Promise<boolean> {
+  return serialized(KEY, async () => {
+    const map = await load();
+    const site = map[origin];
+    if (!site) return false;
+    map[origin] = { ...site, accounts }; // keeps when it first connected
+    await save(map);
+    return true;
+  });
+}
+
 export function revokeSite(origin: string): Promise<boolean> {
   return serialized(KEY, async () => {
     const map = await load();

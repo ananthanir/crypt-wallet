@@ -332,6 +332,11 @@ export interface Api {
   'approval:ping': { params: null; result: null };
   'sites:list': { params: null; result: SitePermission[] };
   'sites:revoke': { params: { origin: string }; result: null };
+  /** Change which accounts a connected site may see; returns the updated list. */
+  'sites:setAccounts': {
+    params: { origin: string; accounts: Address[] };
+    result: SitePermission[];
+  };
 }
 
 export type Method = keyof Api;

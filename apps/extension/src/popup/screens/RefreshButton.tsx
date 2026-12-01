@@ -20,8 +20,8 @@ export function RefreshButton({ onRefresh }: { onRefresh: () => Promise<boolean>
 
   return (
     <Button
-      variant="secondary"
-      className="h-9 w-9 shrink-0 px-0"
+      variant="ghost"
+      className="h-8 w-8 shrink-0 rounded-lg px-0"
       aria-label="Refresh"
       title="Refresh balances and activity"
       aria-busy={phase === 'busy'}
@@ -37,7 +37,7 @@ export function RefreshButton({ onRefresh }: { onRefresh: () => Promise<boolean>
         height="17"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
         className={phase === 'done' ? 'shrink-0 text-ok' : 'shrink-0'}
