@@ -446,18 +446,38 @@ function userMessage(e: unknown): string {
   return 'Something went wrong';
 }
 
+/**
+ * Requests that pages make on their own: timed refreshes, the approval window's keep-alive,
+ * and plain reads. They don't show that anyone is there, so they don't restart the auto-lock
+ * timer; otherwise a wallet tab left open would keep the wallet unlocked indefinitely.
+ */
+const PASSIVE: ReadonlySet<string> = new Set<Method>([
+  'state:get',
+  'approval:ping',
+  'approval:next',
+  'balances:get',
+  'activity:get',
+  'activity:details',
+  'sites:list',
+  'decoder:status',
+]);
+
 chrome.runtime.onMessage.addListener((msg: UiRequest, sender, sendResponse) => {
   // Only our own extension pages (popup, approval window, expanded tab), never content
   // scripts or other extensions. See sender.ts.
   if (!isOwnExtensionPage(sender, chrome.runtime.id, chrome.runtime.getURL(''))) return false;
 
-  const handler = handlers[msg?.method] as ((p: unknown) => Promise<unknown>) | undefined;
+  const method = msg?.method;
+  const handler =
+    typeof method === 'string' && Object.hasOwn(handlers, method)
+      ? (handlers[method] as (p: unknown) => Promise<unknown>)
+      : undefined;
   if (!handler) {
     sendResponse({ ok: false, error: 'Unknown method' } satisfies UiResponse);
     return false;
   }
 
-  void touch();
+  if (!PASSIVE.has(method)) void touch();
   registryReady
     .then(() => handler(msg.params))
     .then(

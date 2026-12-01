@@ -160,6 +160,28 @@ export async function settleApproval(
   }
 }
 
+/** The account a request would sign with, if it signs anything. */
+export function signerOf(view: ApprovalView): Address | null {
+  if (view.type === 'transaction') return view.tx.from;
+  if (view.type === 'signMessage' || view.type === 'signTypedData') return view.from;
+  return null;
+}
+
+/**
+ * Reject the waiting requests that match, e.g. a site's after it was disconnected. Closes the
+ * approval window if nothing is left in it.
+ */
+export function rejectPending(predicate: (v: ApprovalView) => boolean): void {
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (predicate(queue[i]!.view)) queue.splice(i, 1)[0]!.reject(new ApprovalRejected());
+  }
+  if (queue.length === 0 && windowId !== null) {
+    const id = windowId;
+    windowId = null;
+    void chrome.windows.remove(id).catch(() => {});
+  }
+}
+
 /** Change the fee of a transaction still waiting for the user. */
 export async function setApprovalFees(id: string, settings: FeeSettings): Promise<ApprovalView> {
   const gone = () => new Error('This request is no longer pending');

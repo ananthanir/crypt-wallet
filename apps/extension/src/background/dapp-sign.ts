@@ -265,6 +265,7 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
     },
     async (_result, view) => {
       if (view.type !== 'transaction') throw new Error('Not a transaction request');
+      await requirePermittedAccount(origin, from); // still connected, with this account
       // The fee as the user last saw it; the rest is what this request was built with.
       const { gas: gasLimit, maxFeePerGas, maxPriorityFeePerGas } = view.tx;
       const hash = await signAndSend({
@@ -330,7 +331,10 @@ export async function personalSign(origin: string, params: unknown): Promise<Hex
       siwe,
       labels,
     },
-    async () => (await requireKeyring()).getSigner(from).signMessage({ message: { raw: msg.raw } }),
+    async () => {
+      await requirePermittedAccount(origin, from);
+      return (await requireKeyring()).getSigner(from).signMessage({ message: { raw: msg.raw } });
+    },
   );
 }
 
@@ -364,7 +368,7 @@ export async function signTypedData(origin: string, params: unknown): Promise<He
   );
   const fields: DecodedParam[] = typedMessageFields(td!);
   const domain: Record<string, string> = {};
-  for (const [k, v] of Object.entries(td!.domain)) domain[k] = String(v);
+  for (const [k, v] of Object.entries(td!.domain)) if (v !== undefined) domain[k] = String(v);
   const verifying =
     typeof td!.domain.verifyingContract === 'string' ? [td!.domain.verifyingContract] : [];
   const labels = await labelAll(resolver, [from, ...verifying, ...collectAddresses(fields)]);
@@ -382,6 +386,9 @@ export async function signTypedData(origin: string, params: unknown): Promise<He
       warnings: sortWarnings(warnings),
       labels,
     },
-    async () => (await requireKeyring()).getSigner(from).signTypedData(toViemTypedData(td!)),
+    async () => {
+      await requirePermittedAccount(origin, from);
+      return (await requireKeyring()).getSigner(from).signTypedData(toViemTypedData(td!));
+    },
   );
 }

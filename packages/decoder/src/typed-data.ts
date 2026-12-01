@@ -49,7 +49,10 @@ export function parseTypedData(raw: unknown): TypedData {
     throw new TypedDataError('Typed data must have types, primaryType and message');
   }
   const domain = (td.domain ?? {}) as Record<string, unknown>;
+  if (typeof domain !== 'object' || Array.isArray(domain))
+    throw new TypedDataError('Typed data domain must be an object');
   if (!td.types[td.primaryType]) throw new TypedDataError(`Unknown primaryType ${td.primaryType}`);
+  checkDomainFields(domain, td.types.EIP712Domain);
   try {
     validateTypedData({
       domain: normalizeDomain(domain),
@@ -63,6 +66,47 @@ export function parseTypedData(raw: unknown): TypedData {
     );
   }
   return { domain, types: td.types, primaryType: td.primaryType, message: td.message };
+}
+
+/** The EIP-712 domain fields and their types. */
+const DOMAIN_FIELDS: Record<string, string> = {
+  name: 'string',
+  version: 'string',
+  chainId: 'uint256',
+  verifyingContract: 'address',
+  salt: 'bytes32',
+};
+
+/**
+ * Every domain field shown must be one that is signed, and the other way round. Only the
+ * fields named in `EIP712Domain` are hashed (or, without it, only the standard ones), so a
+ * site could otherwise show a chain or contract that the signature isn't bound to.
+ */
+function checkDomainFields(domain: Record<string, unknown>, declared: Field[] | undefined): void {
+  const present = Object.keys(domain).filter((k) => domain[k] !== undefined);
+  for (const k of present) {
+    if (!Object.hasOwn(DOMAIN_FIELDS, k)) {
+      throw new TypedDataError(`Unsupported domain field "${k}"`);
+    }
+    if (domain[k] === null) throw new TypedDataError(`Domain field "${k}" is empty`);
+  }
+  if (declared === undefined) return;
+  if (!Array.isArray(declared)) throw new TypedDataError('EIP712Domain must be a list of fields');
+  const names = declared.map((f) => f?.name);
+  for (const f of declared) {
+    if (!f || !Object.hasOwn(DOMAIN_FIELDS, f.name) || DOMAIN_FIELDS[f.name] !== f.type) {
+      throw new TypedDataError(`EIP712Domain field "${f?.name}" is not a standard domain field`);
+    }
+  }
+  const mismatch =
+    new Set(names).size !== names.length ||
+    names.length !== present.length ||
+    present.some((k) => !names.includes(k));
+  if (mismatch) {
+    throw new TypedDataError(
+      'EIP712Domain does not list exactly the fields in the domain, so what is shown would not be what is signed',
+    );
+  }
 }
 
 /** viem expects chainId as number/bigint; dapps often send strings or hex. */

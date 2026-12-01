@@ -1,6 +1,7 @@
 /** Per-origin dapp permissions, persisted in chrome.storage.local. */
 import type { Address } from 'viem';
 import type { SitePermission } from '../shared/messages';
+import { rejectPending, signerOf } from './approvals';
 import { getKeyring } from './session';
 import { serialized } from './serial';
 import { getPrefs, sameAddress, SITE_PERMISSIONS_KEY as KEY } from './store';
@@ -31,7 +32,10 @@ export function grantSite(origin: string, accounts: Address[]): Promise<void> {
   });
 }
 
-/** Change which accounts a connected site may see. False if the site isn't connected. */
+/**
+ * Change which accounts a connected site may see. False if the site isn't connected. The
+ * site's waiting requests for accounts it no longer has are rejected.
+ */
 export function setSiteAccounts(origin: string, accounts: Address[]): Promise<boolean> {
   return serialized(KEY, async () => {
     const map = await load();
@@ -39,16 +43,22 @@ export function setSiteAccounts(origin: string, accounts: Address[]): Promise<bo
     if (!site) return false;
     map[origin] = { ...site, accounts }; // keeps when it first connected
     await save(map);
+    rejectPending((v) => {
+      const signer = signerOf(v);
+      return v.origin === origin && !!signer && !accounts.some((a) => sameAddress(a, signer));
+    });
     return true;
   });
 }
 
+/** Disconnect a site. Its waiting requests, of every kind, are rejected. */
 export function revokeSite(origin: string): Promise<boolean> {
   return serialized(KEY, async () => {
     const map = await load();
     if (!map[origin]) return false;
     delete map[origin];
     await save(map);
+    rejectPending((v) => v.origin === origin);
     return true;
   });
 }

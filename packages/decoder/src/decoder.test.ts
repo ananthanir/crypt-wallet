@@ -397,7 +397,8 @@ describe('typed data', () => {
   it('warns when a signature names no network (replayable on other chains)', async () => {
     const { chainId: _omit, ...domain } = permit.domain;
     void _omit;
-    const td = parseTypedData({ ...permit, domain });
+    const EIP712Domain = permit.types.EIP712Domain.filter((f) => f.name !== 'chainId');
+    const td = parseTypedData({ ...permit, types: { ...permit.types, EIP712Domain }, domain });
     const d = await describeTypedData(td, { chainId: 1, from: ME, native }, resolver);
     expect(d.warnings.some((w) => /does not name a network/.test(w.message))).toBe(true);
   });
@@ -443,6 +444,34 @@ describe('typed data', () => {
     expect(() =>
       parseTypedData({ ...permit, message: { ...permit.message, spender: 'not-an-address' } }),
     ).toThrow(/Invalid/);
+  });
+
+  it('refuses a domain whose shown fields differ from the signed ones', () => {
+    const nameOnly = { ...permit.types, EIP712Domain: [{ name: 'name', type: 'string' }] };
+    // chainId and verifyingContract would be shown but not signed.
+    expect(() => parseTypedData({ ...permit, types: nameOnly })).toThrow(/exactly the fields/);
+    // Declared but missing from the domain.
+    const { verifyingContract: _v, ...noContract } = permit.domain;
+    void _v;
+    expect(() => parseTypedData({ ...permit, domain: noContract })).toThrow(/exactly the fields/);
+    // Non-standard type, duplicate, or a field EIP-712 doesn't define.
+    const badType = permit.types.EIP712Domain.map((f) =>
+      f.name === 'chainId' ? { ...f, type: 'string' } : f,
+    );
+    expect(() =>
+      parseTypedData({ ...permit, types: { ...permit.types, EIP712Domain: badType } }),
+    ).toThrow(/not a standard/);
+    const dup = [...permit.types.EIP712Domain, { name: 'name', type: 'string' }];
+    expect(() =>
+      parseTypedData({ ...permit, types: { ...permit.types, EIP712Domain: dup } }),
+    ).toThrow(/exactly the fields/);
+    expect(() => parseTypedData({ ...permit, domain: { ...permit.domain, app: 'x' } })).toThrow(
+      /Unsupported domain field "app"/,
+    );
+    // Without EIP712Domain only standard fields are allowed (viem signs those it finds).
+    const { EIP712Domain: _d, ...withoutDomainType } = permit.types;
+    void _d;
+    expect(() => parseTypedData({ ...permit, types: withoutDomainType })).not.toThrow();
   });
 });
 

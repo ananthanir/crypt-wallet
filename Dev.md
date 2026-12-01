@@ -505,7 +505,10 @@ personal account (`isContractCode`).
 
 - `personal_sign`: shows UTF-8 text if readable, otherwise the hex. Parses **Sign-In with
   Ethereum** (EIP-4361) and compares its domain with the requesting site.
-- EIP-712: `parseTypedData` validates the JSON against its own types with viem. Recognises
+- EIP-712: `parseTypedData` validates the JSON against its own types with viem. The domain
+  may only use the standard fields, and a site's `EIP712Domain` must list exactly the fields
+  in the domain: viem signs only the listed ones, so anything else would be shown but not
+  signed. Recognises
   ERC-2612 and DAI permits, Permit2 (`PermitSingle`, `PermitBatch`, `PermitTransferFrom`) and
   Seaport orders, and describes them ("Allow X to spend unlimited USDC until …").
   `typedMessageFields` turns the message into a field tree for display.
@@ -551,7 +554,10 @@ about 30 s, so nothing important may live only in memory.
 On unlock, the raw vault key is written to `chrome.storage.session`: memory-only, cleared when
 the browser closes, and (via `setAccessLevel('TRUSTED_CONTEXTS')`) unreadable by content
 scripts. After a restart, `getKeyring()` rebuilds the keyring from it. Lock and auto-lock
-delete it. The auto-lock alarm is reset on every UI request.
+delete it. The auto-lock alarm is reset by UI requests that act (send, sign, change a setting,
+…), not by the ones pages make on their own (timed refreshes, the approval window's
+keep-alive, plain reads: `PASSIVE` in `background/index.ts`), so a wallet tab left open still
+locks.
 
 ### 10.2 Dapp transaction flow (`dapp-sign.ts`)
 
@@ -829,6 +835,8 @@ Small sizes use fewer, larger triangles, a thicker ribbon and brighter colours, 
 | Fake tokens                                       | Copycat symbols (including look-alike letters) are flagged in reviews, Add token and the token list.                                                                                                                                                 |
 | Malicious RPC from a site                         | https only, must answer the right `eth_chainId`, name/currency compared with the bundled chain list.                                                                                                                                                 |
 | Cross-chain replay                                | Typed data for another chain is danger; typed data with no chain is a warning.                                                                                                                                                                       |
+| Shown ≠ signed typed data                         | The domain shown must be exactly the domain signed (see 9.4), or the request is refused.                                                                                                                                                             |
+| Disconnected site's waiting requests              | Disconnecting a site rejects its waiting requests; removing an account from it rejects that account's; Confirm checks the permission again before signing.                                                                                           |
 | Lost updates in storage                           | Writes are serialized per key.                                                                                                                                                                                                                       |
 
 Accepted risks: "Reset with recovery phrase" replaces the wallet without the old password

@@ -18,7 +18,7 @@ import type { FeeSettings } from '../shared/messages';
 import { nextApproval, setApprovalFees, settleApproval } from './approvals';
 import { sendTransaction } from './dapp-sign';
 import { saveCustomNetwork } from './network-registry';
-import { grantSite } from './permissions';
+import { grantSite, revokeSite, setSiteAccounts } from './permissions';
 import { confirmSend, prepareSend, setPreparedFees } from './send';
 import { lock, setUnlocked } from './session';
 import { updateCustomTokens, updatePrefs } from './store';
@@ -87,6 +87,7 @@ beforeAll(async () => {
       create: async () => ({ id: 1 }),
       update: async () => ({}),
       getLastFocused: async () => ({}),
+      remove: async () => {},
     },
   });
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
@@ -316,6 +317,34 @@ describe('a dapp transaction', () => {
     const rejected = expect(result).rejects.toThrow(/rejected/);
     await settleApproval(view.id, false);
     await rejected;
+    expect(broadcast).toEqual([]);
+  });
+
+  it('drops a waiting request when the site is disconnected', async () => {
+    const { result, view } = await ask();
+    const rejected = expect(result).rejects.toThrow(/rejected/);
+    await revokeSite(origin);
+    await rejected;
+    expect(nextApproval()).toBeNull();
+    await expect(settleApproval(view.id, true)).rejects.toThrow(/no longer pending/);
+    expect(broadcast).toEqual([]);
+  });
+
+  it('drops a waiting request when its account is taken from the site', async () => {
+    const { result } = await ask();
+    const rejected = expect(result).rejects.toThrow(/rejected/);
+    await setSiteAccounts(origin, [BOB]);
+    await rejected;
+    expect(nextApproval()).toBeNull();
+    expect(broadcast).toEqual([]);
+  });
+
+  it('checks the site still has the account when the user confirms', async () => {
+    const { result, view } = await ask();
+    await grantSite(origin, [BOB]); // changed without going through the usual paths
+    const refused = expect(result).rejects.toThrow(/not connected to account/);
+    await expect(settleApproval(view.id, true)).rejects.toThrow(/not connected to account/);
+    await refused;
     expect(broadcast).toEqual([]);
   });
 });
