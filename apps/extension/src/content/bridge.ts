@@ -21,12 +21,34 @@ export interface BridgeDeps {
   sendToBackground: (msg: ProviderMessage) => Promise<RpcResponse | undefined>;
   /** Subscribe to events pushed by the background. */
   onBackgroundEvent: (handler: (msg: EventMessage) => void) => void;
+  /**
+   * False once this script's extension has been reloaded, updated or removed. Chrome leaves
+   * the old content script in open tabs, cut off from the extension, and only a page reload
+   * brings in the new one.
+   */
+  isAlive: () => boolean;
 }
 
 const MAX_METHOD_LENGTH = 100;
+const CUT_OFF = 'ananth-wallet was updated or reloaded. Refresh this page to reconnect.';
 
-export function startBridge({ win, sendToBackground, onBackgroundEvent }: BridgeDeps): void {
+export function startBridge({
+  win,
+  sendToBackground,
+  onBackgroundEvent,
+  isAlive,
+}: BridgeDeps): void {
   const toPage = (msg: PageResponseMessage) => win.postMessage(msg, win.location.origin);
+
+  let pageTold = false;
+  /** The answer once cut off; the first time, the page also gets a `disconnect` event. */
+  const cutOff = (): RpcResponse => {
+    if (!pageTold) {
+      pageTold = true;
+      toPage({ target: CONTENT_TO_PAGE, event: 'disconnect', data: null });
+    }
+    return { error: RpcErrors.disconnected(CUT_OFF) };
+  };
 
   win.addEventListener('message', (e: MessageEvent) => {
     if (e.source !== win) return;
@@ -51,13 +73,21 @@ export function startBridge({ win, sendToBackground, onBackgroundEvent }: Bridge
       return;
     }
 
-    sendToBackground({
-      channel: PROVIDER_CHANNEL,
-      request: { method: request.method, params },
-    }).then(
-      (res) => reply(res ?? { error: RpcErrors.disconnected() }),
-      () => reply({ error: RpcErrors.disconnected() }),
-    );
+    if (!isAlive()) {
+      reply(cutOff());
+      return;
+    }
+    const failed = () => reply(isAlive() ? { error: RpcErrors.disconnected() } : cutOff());
+    try {
+      sendToBackground({
+        channel: PROVIDER_CHANNEL,
+        request: { method: request.method, params },
+      }).then((res) => reply(res ?? { error: RpcErrors.disconnected() }), failed);
+    } catch {
+      // Once cut off, chrome.runtime.sendMessage throws at once ("Extension context
+      // invalidated") instead of returning a rejected promise.
+      failed();
+    }
   });
 
   onBackgroundEvent((msg) => {

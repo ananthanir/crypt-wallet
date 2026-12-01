@@ -611,6 +611,11 @@ requests not from frame 0, so embedded iframes can't use the wallet.
 - Replies with `postMessage(msg, location.origin)`.
 - Drops background events whose `origin` doesn't match the page (the tab may have navigated
   to another site).
+- **Reloading or updating the extension** leaves the old content script in open tabs, cut off:
+  `chrome.runtime.id` is gone and `sendMessage` throws "Extension context invalidated" at once.
+  The bridge then answers every request with error 4900, "ananth-wallet was updated or reloaded.
+  Refresh this page to reconnect.", and sends the page one `disconnect` event. Chrome only
+  injects the new scripts when the page is reloaded.
 
 ---
 

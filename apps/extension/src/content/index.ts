@@ -11,4 +11,6 @@ startBridge({
       if (sender.id === chrome.runtime.id && !sender.tab) handler(msg);
       return false;
     }),
+  // Chrome clears runtime.id in a content script left over from before a reload or update.
+  isAlive: () => !!chrome.runtime?.id,
 });

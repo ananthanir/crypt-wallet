@@ -33,6 +33,7 @@ function setup(respond: (m: ProviderMessage) => RpcResponse | undefined) {
       return respond(m);
     },
     onBackgroundEvent: (h) => (push = h),
+    isAlive: () => true,
   });
   const provider = createProvider(win as never);
   return { win, provider, sent, push: (m: EventMessage) => push(m) };
@@ -145,6 +146,81 @@ describe('inpage provider ↔ content bridge', () => {
   it('is frozen so pages cannot swap its methods', () => {
     const { provider } = setup(() => ({ result: null }));
     expect(Object.isFrozen(provider)).toBe(true);
+  });
+});
+
+describe('a tab left open while the extension is reloaded or updated', () => {
+  /**
+   * The content script left behind in the tab: Chrome clears its runtime id, and
+   * chrome.runtime.sendMessage then throws at once instead of returning a rejected promise.
+   */
+  function leftBehind() {
+    const win = new FakeWindow();
+    let alive = true;
+    const send = vi.fn((): Promise<RpcResponse> => {
+      if (!alive) throw new Error('Extension context invalidated.');
+      return Promise.resolve({ result: '0x1' });
+    });
+    startBridge({
+      win: win as unknown as Window,
+      sendToBackground: send,
+      onBackgroundEvent: () => {},
+      isAlive: () => alive,
+    });
+    return { provider: createProvider(win as never), send, reload: () => (alive = false) };
+  }
+  /** A dapp must get an answer; a request left hanging fails the test quickly. */
+  const answered = <T>(request: Promise<T>) =>
+    Promise.race([
+      request,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no reply')), 300)),
+    ]);
+  const refresh = { code: 4900, message: expect.stringMatching(/refresh this page/i) };
+
+  it('answers every request with "refresh this page" instead of throwing or hanging', async () => {
+    const { provider, send, reload } = leftBehind();
+    await provider.request({ method: 'eth_chainId' });
+    const sentBefore = send.mock.calls.length;
+    reload();
+    await expect(answered(provider.request({ method: 'eth_accounts' }))).rejects.toMatchObject(
+      refresh,
+    );
+    await expect(answered(provider.request({ method: 'eth_chainId' }))).rejects.toMatchObject(
+      refresh,
+    );
+    expect(send).toHaveBeenCalledTimes(sentBefore); // it no longer tries to reach the wallet
+  });
+
+  it('tells the page once that the wallet has disconnected', async () => {
+    const { provider, reload } = leftBehind();
+    const onDisconnect = vi.fn();
+    provider.on('disconnect', onDisconnect);
+    await provider.request({ method: 'eth_chainId' });
+    expect(provider.isConnected()).toBe(true);
+    reload();
+    await answered(provider.request({ method: 'eth_accounts' })).catch(() => {});
+    await answered(provider.request({ method: 'eth_accounts' })).catch(() => {});
+    await flush();
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    expect(provider.isConnected()).toBe(false);
+  });
+
+  it('also copes if the extension goes while a request is being sent', async () => {
+    const win = new FakeWindow();
+    let alive = true;
+    startBridge({
+      win: win as unknown as Window,
+      sendToBackground: () => {
+        alive = false;
+        throw new Error('Extension context invalidated.');
+      },
+      onBackgroundEvent: () => {},
+      isAlive: () => alive,
+    });
+    const provider = createProvider(win as never);
+    await expect(answered(provider.request({ method: 'eth_accounts' }))).rejects.toMatchObject(
+      refresh,
+    );
   });
 });
 
