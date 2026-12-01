@@ -3,7 +3,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeMnemonic,
   unknownWords,
-} from '@ananth-wallet/vault';
+} from '@ananth-wallet/vault/ui';
 import { useMemo, useState, type FormEvent } from 'react';
 import { call, type ThemePref, type WalletState } from '../../shared/messages';
 import { Welcome } from './Welcome';

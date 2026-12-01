@@ -1,9 +1,5 @@
-import {
-  defaultTokens,
-  explorerLink,
-  impersonatedToken,
-  type Token,
-} from '@ananth-wallet/networks';
+import { explorerLink } from '@ananth-wallet/networks/links';
+import { defaultTokens, impersonatedToken, type Token } from '@ananth-wallet/networks/tokens';
 import { formatAmount } from '../../shared/format';
 import { useNetwork } from '../../shared/networks-context';
 import { Banner, Button, CopyAndExplore, DetailRow, FullAddress, Screen } from '../ui';

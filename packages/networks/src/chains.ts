@@ -68,10 +68,4 @@ export function getBuiltinNetwork(chainId: number): Network | undefined {
   return NETWORKS.find((x) => x.chainId === chainId);
 }
 
-export function explorerLink(
-  explorerUrl: string | null | undefined,
-  kind: 'tx' | 'address',
-  value: string,
-): string | null {
-  return explorerUrl ? `${explorerUrl.replace(/\/+$/, '')}/${kind}/${value}` : null;
-}
+export { explorerLink } from './links.js';

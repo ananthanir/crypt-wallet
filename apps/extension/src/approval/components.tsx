@@ -1,11 +1,6 @@
 /** Building blocks for the approval screens. Static, no animation. */
-import {
-  revealHidden,
-  type Confidence,
-  type DecodedParam,
-  type DecodedValue,
-  type Warning,
-} from '@ananth-wallet/decoder';
+import type { Confidence, DecodedParam, DecodedValue, Warning } from '@ananth-wallet/decoder';
+import { revealHidden } from '@ananth-wallet/decoder/format';
 import { maxUint256 } from 'viem';
 import { useEffect, useState, type ReactNode } from 'react';
 import { shortAddress } from '../shared/format';

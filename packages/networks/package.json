@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./known-chains": "./src/known-chains.ts",
-    "./listed-tokens": "./src/listed-tokens.ts"
+    "./listed-tokens": "./src/listed-tokens.ts",
+    "./links": "./src/links.ts",
+    "./tokens": "./src/tokens.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

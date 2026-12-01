@@ -4,7 +4,15 @@
  * stand-ins; the signing is real, with the public Anvil test wallet.
  */
 import { Keyring } from '@ananth-wallet/vault';
-import { parseTransaction, type Address, type Hex, type TransactionSerialized } from 'viem';
+import {
+  encodeFunctionData,
+  erc20Abi,
+  pad,
+  parseTransaction,
+  type Address,
+  type Hex,
+  type TransactionSerialized,
+} from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeeSettings } from '../shared/messages';
 import { nextApproval, setApprovalFees, settleApproval } from './approvals';
@@ -13,7 +21,7 @@ import { saveCustomNetwork } from './network-registry';
 import { grantSite } from './permissions';
 import { confirmSend, prepareSend, setPreparedFees } from './send';
 import { lock, setUnlocked } from './session';
-import { updatePrefs } from './store';
+import { updateCustomTokens, updatePrefs } from './store';
 
 /** A custom network without Multicall3, so every read is a plain RPC call. */
 const CHAIN = 1337;
@@ -26,6 +34,7 @@ const GWEI = 10n ** 9n;
 // The fake network: base fee 2 gwei and a suggested tip of 1 gwei.
 let balance = 10n * ETH;
 let broadcast: Hex[] = [];
+let tokenBalance = 500n * ETH;
 const hex = (n: bigint) => `0x${n.toString(16)}`;
 
 function answer(method: string, params: unknown[]): unknown {
@@ -44,6 +53,8 @@ function answer(method: string, params: unknown[]): unknown {
       return { number: '0x100', baseFeePerGas: hex(2n * GWEI), timestamp: '0x1', transactions: [] };
     case 'eth_getTransactionCount':
       return '0x7';
+    case 'eth_call': // only balanceOf is asked: the token balance
+      return pad(hex(tokenBalance) as Hex);
     case 'eth_sendRawTransaction':
       broadcast.push(params[0] as Hex);
       return `0x${'aa'.repeat(32)}`;
@@ -195,6 +206,56 @@ describe('the wallet’s own Send', () => {
     const p = await prepare();
     await confirmSend(p.id);
     await expect(setPreparedFees(p.id, CUSTOM)).rejects.toThrow(/expired/);
+  });
+});
+
+describe('a token Send', () => {
+  const TOKEN: Address = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+  const prepare = (address: Address, amount: string, max = false) =>
+    prepareSend(
+      { chainId: CHAIN, from: ME, to: BOB, asset: { kind: 'erc20', address }, amount, max },
+      [ME],
+    );
+
+  beforeAll(() =>
+    updateCustomTokens(CHAIN, () => [
+      { chainId: CHAIN, address: TOKEN, symbol: 'TST', name: 'Test token', decimals: 18 },
+    ]),
+  );
+  beforeEach(() => {
+    tokenBalance = 500n * ETH;
+  });
+
+  it('calls the token contract with the amount, and pays only the fee in ETH', async () => {
+    const p = await prepare(TOKEN, '12.5');
+    expect(p.amount).toBe(String((25n * ETH) / 2n));
+    expect(p.sendsMax).toBe(false);
+    await confirmSend(p.id);
+    const tx = signed();
+    expect(tx.to).toBe(TOKEN.toLowerCase());
+    expect(tx.value ?? 0n).toBe(0n);
+    expect(tx.data).toBe(
+      encodeFunctionData({
+        abi: erc20Abi,
+        functionName: 'transfer',
+        args: [BOB, (25n * ETH) / 2n],
+      }),
+    );
+    expect(tx.gas).toBe((21_000n * 12n) / 10n); // the estimate plus a margin for contract calls
+  });
+
+  it('sends the whole token balance for "Max"', async () => {
+    const p = await prepare(TOKEN, '', true);
+    expect(p.amount).toBe(String(500n * ETH));
+  });
+
+  it('refuses more than the token balance', async () => {
+    tokenBalance = ETH;
+    await expect(prepare(TOKEN, '2')).rejects.toThrow(/Not enough TST: you have 1/);
+  });
+
+  it('refuses a token that was never added', async () => {
+    await expect(prepare(BOB, '1')).rejects.toThrow('Unknown token. Add it first.');
   });
 });
 

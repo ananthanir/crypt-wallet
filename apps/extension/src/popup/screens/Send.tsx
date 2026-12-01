@@ -1,4 +1,4 @@
-import { explorerLink } from '@ananth-wallet/networks';
+import { explorerLink } from '@ananth-wallet/networks/links';
 import { useNetwork } from '../../shared/networks-context';
 import { useState } from 'react';
 import { formatUnits, type Hex } from 'viem';

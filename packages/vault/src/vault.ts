@@ -16,7 +16,8 @@ import { assertValidMnemonic } from './mnemonic.js';
 
 export const VAULT_FORMAT = 'ananth-wallet-vault';
 export const VAULT_VERSION = 1;
-export const MIN_PASSWORD_LENGTH = 8;
+export { MIN_PASSWORD_LENGTH } from './ui.js';
+import { MIN_PASSWORD_LENGTH } from './ui.js';
 
 /** What is persisted to chrome.storage.local. Contains no secrets in the clear. */
 export interface EncryptedVault {

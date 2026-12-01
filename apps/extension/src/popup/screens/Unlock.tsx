@@ -3,7 +3,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeMnemonic,
   unknownWords,
-} from '@ananth-wallet/vault';
+} from '@ananth-wallet/vault/ui';
 import { useState } from 'react';
 import { Banner, Button, CheckBox, Field, PasswordInput, Screen, TextArea } from '../ui';
 import { useAction } from '../wallet';

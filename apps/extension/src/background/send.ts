@@ -100,15 +100,33 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
   const recipient = parseRecipient(input.to);
   const warnings: Warning[] = [];
 
-  const [nativeBalance, recipientCode, fees, baseFee] = await Promise.all([
-    client.getBalance({ address: from }),
-    client.getCode({ address: recipient }),
-    client.estimateFeesPerGas(),
-    client.getBlock().then(
-      (block) => block.baseFeePerGas,
-      () => null,
-    ),
-  ]);
+  // Everything that doesn't depend on another answer is asked for at once.
+  const tokenAddress = input.asset.kind === 'erc20' ? input.asset.address : null;
+  const [nativeBalance, recipientCode, fees, baseFee, listedToken, tokenBalanceRead] =
+    await Promise.all([
+      client.getBalance({ address: from }),
+      client.getCode({ address: recipient }),
+      client.estimateFeesPerGas(),
+      client.getBlock().then(
+        (block) => block.baseFeePerGas,
+        () => null,
+      ),
+      tokenAddress ? findToken(input.chainId, tokenAddress) : null,
+      // Kept as a result, so an unknown token is reported as such rather than as a failed read.
+      tokenAddress
+        ? client
+            .readContract({
+              address: tokenAddress,
+              abi: erc20Abi,
+              functionName: 'balanceOf',
+              args: [from],
+            })
+            .then(
+              (balance) => ({ ok: true as const, balance }),
+              (error: unknown) => ({ ok: false as const, error }),
+            )
+        : null,
+    ]);
 
   let asset: PreparedTx['asset'];
   let txTo: Address;
@@ -128,7 +146,7 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
       );
     }
   } else {
-    const token = await findToken(input.chainId, input.asset.address);
+    const token = listedToken;
     if (!token) throw new SendError('Unknown token. Add it first.');
     if (sameAddress(recipient, token.address)) {
       throw new SendError(
@@ -136,12 +154,8 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
       );
     }
     asset = { symbol: token.symbol, decimals: token.decimals, address: token.address };
-    const tokenBalance = await client.readContract({
-      address: token.address,
-      abi: erc20Abi,
-      functionName: 'balanceOf',
-      args: [from],
-    });
+    if (!tokenBalanceRead?.ok) throw tokenBalanceRead?.error;
+    const tokenBalance = tokenBalanceRead.balance;
     amount = input.max ? tokenBalance : parseAmountOrThrow(input.amount, token.decimals);
     if (amount === 0n) throw new SendError(`You have no ${token.symbol} to send`);
     if (amount > tokenBalance) {
@@ -157,21 +171,22 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
     });
   }
 
-  let gas: bigint;
-  try {
-    gas = await client.estimateGas({ account: from, to: txTo, value, data });
-  } catch (e) {
-    throw new SendError(`This transfer would fail: ${shortError(e)}`);
-  }
-  const estimatedGas = gas;
-  if (data) gas = (gas * 12n) / 10n; // headroom for contract calls
-
-  let l1Fee: bigint | null = null;
-  if (net.opStack) {
-    l1Fee = await client
-      .extend(publicActionsL2())
-      .estimateL1Fee({ account: from, to: txTo, value, data, chain: net.chain });
-  }
+  // The L1 data fee doesn't depend on the gas, so both are asked for at once.
+  const [estimate, l1Fee] = await Promise.all([
+    client.estimateGas({ account: from, to: txTo, value, data }).then(
+      (g) => ({ ok: true as const, gas: g }),
+      (e: unknown) => ({ ok: false as const, error: e }),
+    ),
+    net.opStack
+      ? client
+          .extend(publicActionsL2())
+          .estimateL1Fee({ account: from, to: txTo, value, data, chain: net.chain })
+      : null,
+  ]);
+  if (!estimate.ok) throw new SendError(`This transfer would fail: ${shortError(estimate.error)}`);
+  const estimatedGas = estimate.gas;
+  // Headroom for contract calls.
+  const gas = data ? (estimatedGas * 12n) / 10n : estimatedGas;
   const chosen = { gas, ...fees };
   const maxFee = maxTotalFee(chosen, l1Fee);
   const isToken = input.asset.kind !== 'native';
