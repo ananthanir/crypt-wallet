@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 import { shortAddress } from '../shared/format';
 import { call, type ApprovalView, type WalletState } from '../shared/messages';
+import { FeeEditor } from '../popup/screens/FeeEditor';
 import { Unlock } from '../popup/screens/Unlock';
 import { Banner, Button, Screen } from '../popup/ui';
 import { useAction } from '../popup/wallet';
@@ -21,6 +22,8 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
   const [view, setView] = useState<ApprovalView | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  /** The id of the transaction whose fee is being edited, if any. */
+  const [editingFees, setEditingFees] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -92,12 +95,39 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
     await load();
   };
 
+  // The fee page replaces the request, so on return the request is shown afresh: warnings
+  // must be acknowledged again, and Confirm waits a moment.
+  if (view.type === 'transaction' && editingFees === view.id) {
+    return (
+      <NetworksProvider value={state.networks}>
+        <FeeEditor
+          chainId={view.tx.chainId}
+          settings={view.tx}
+          context={view.tx.fees}
+          l1Fee={view.tx.l1Fee}
+          onBack={() => setEditingFees(null)}
+          onSave={async (fees) => {
+            setView(await call('approval:setFees', { id: view.id, fees }));
+            setEditingFees(null);
+          }}
+        />
+      </NetworksProvider>
+    );
+  }
+
   return (
-    <NetworksProvider value={state.networks}>{renderView(view, state, settle)}</NetworksProvider>
+    <NetworksProvider value={state.networks}>
+      {renderView(view, state, settle, () => setEditingFees(view.id))}
+    </NetworksProvider>
   );
 }
 
-function renderView(view: ApprovalView, state: WalletState, settle: Settle) {
+function renderView(
+  view: ApprovalView,
+  state: WalletState,
+  settle: Settle,
+  onEditFees: () => void,
+) {
   switch (view.type) {
     case 'connect':
       return <Connect key={view.id} view={view} state={state} settle={settle} />;
@@ -106,7 +136,9 @@ function renderView(view: ApprovalView, state: WalletState, settle: Settle) {
     case 'addChain':
       return <AddChain key={view.id} view={view} settle={settle} />;
     case 'transaction':
-      return <TransactionScreen key={view.id} view={view} settle={settle} />;
+      return (
+        <TransactionScreen key={view.id} view={view} settle={settle} onEditFees={onEditFees} />
+      );
     case 'signMessage':
       return <SignMessageScreen key={view.id} view={view} settle={settle} />;
     case 'signTypedData':

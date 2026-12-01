@@ -210,4 +210,4 @@ console.log(`\n✔ ${relative(ROOT, zipPath)}`);
 console.log(`  ${entries.length} files, ${(size / 1e6).toFixed(1)} MB`);
 console.log(`  sha256 ${sha256}`);
 console.log('\nNext: upload the zip at https://chrome.google.com/webstore/devconsole');
-console.log('Before the first publish, see "Before you publish" in README.md.');
+console.log('Before the first publish, see "Known limits and open items" in Dev.md.');

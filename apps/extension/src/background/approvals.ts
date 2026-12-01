@@ -3,7 +3,7 @@
  * Closing the window rejects everything still waiting (EIP-1193 code 4001).
  */
 import type { Address } from 'viem';
-import type { ApprovalInput, ApprovalView } from '../shared/messages';
+import type { ApprovalInput, ApprovalView, FeeSettings, TxApproval } from '../shared/messages';
 
 export type { ApprovalInput };
 
@@ -11,11 +11,15 @@ export interface ApprovalResult {
   accounts?: Address[];
 }
 
+/** For transactions: apply the user's fee settings, returning what would then be signed. */
+export type EditFees = (settings: FeeSettings, current: TxApproval) => Promise<TxApproval>;
+
 interface Pending {
   view: ApprovalView;
   resolve: (r: unknown) => void;
   reject: (e: unknown) => void;
-  onApprove?: (r: ApprovalResult) => Promise<unknown>;
+  onApprove?: (r: ApprovalResult, view: ApprovalView) => Promise<unknown>;
+  editFees?: EditFees;
 }
 
 export class ApprovalRejected extends Error {
@@ -77,16 +81,20 @@ export function hasPending(predicate: (v: ApprovalView) => boolean): boolean {
 /**
  * Queue a request for the user. If `onApprove` is given, it runs when the user confirms
  * (e.g. sign and broadcast), its result is what the dapp receives, and if it throws, the
- * error is shown in the approval window as well as returned to the dapp.
+ * error is shown in the approval window as well as returned to the dapp. It is given the
+ * request as it stands at that moment: the same thing the user was shown, including any
+ * change made through `editFees`.
  */
 export function requestApproval(input: ApprovalInput): Promise<ApprovalResult>;
 export function requestApproval<T>(
   input: ApprovalInput,
-  onApprove: (r: ApprovalResult) => Promise<T>,
+  onApprove: (r: ApprovalResult, view: ApprovalView) => Promise<T>,
+  editFees?: EditFees,
 ): Promise<T>;
 export function requestApproval<T>(
   input: ApprovalInput,
-  onApprove?: (r: ApprovalResult) => Promise<T>,
+  onApprove?: (r: ApprovalResult, view: ApprovalView) => Promise<T>,
+  editFees?: EditFees,
 ): Promise<T | ApprovalResult> {
   return new Promise((resolve, reject) => {
     if (!canQueue(input.origin)) {
@@ -98,6 +106,7 @@ export function requestApproval<T>(
       resolve: resolve as (r: unknown) => void,
       reject,
       onApprove: onApprove as Pending['onApprove'],
+      editFees,
     });
     opening ??= openWindow().finally(() => {
       opening = null;
@@ -144,11 +153,23 @@ export async function settleApproval(
     return;
   }
   try {
-    p.resolve(await p.onApprove(result));
+    p.resolve(await p.onApprove(result, p.view));
   } catch (e) {
     p.reject(e);
     throw e;
   }
+}
+
+/** Change the fee of a transaction still waiting for the user. */
+export async function setApprovalFees(id: string, settings: FeeSettings): Promise<ApprovalView> {
+  const gone = () => new Error('This request is no longer pending');
+  const p = queue.find((x) => x.view.id === id);
+  if (!p || p.view.type !== 'transaction' || !p.editFees) throw gone();
+  const tx = await p.editFees(settings, p.view.tx);
+  // Confirmed, rejected or closed while the new fee was being checked: leave it be.
+  if (!queue.includes(p) || p.view.type !== 'transaction') throw gone();
+  p.view = { ...p.view, tx };
+  return p.view;
 }
 
 export function installApprovalWindowTracking(): void {

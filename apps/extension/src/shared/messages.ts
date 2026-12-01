@@ -118,8 +118,30 @@ export interface PreparedTx {
   maxFee: string;
   /** L1 data fee for OP-stack chains, included in maxFee. */
   l1Fee: string | null;
+  fees: FeeContext;
+  /** "Max" of the native coin: the amount is the balance minus the most the fee can be. */
+  sendsMax: boolean;
   warnings: Warning[];
   expiresAt: number;
+}
+
+/** The settings that decide a transaction's network fee (EIP-1559): gas units, and wei. */
+export interface FeeSettings {
+  gas: string;
+  maxFeePerGas: string;
+  maxPriorityFeePerGas: string;
+}
+
+/** What the fee settings can be compared with. */
+export interface FeeContext {
+  /** What the wallet proposed. */
+  suggested: FeeSettings;
+  /** Gas the simulation needed, without any headroom; null if it could not be simulated. */
+  estimatedGas: string | null;
+  /** The latest block's base fee per gas when the transaction was prepared. */
+  baseFeePerGas: string | null;
+  /** True while the settings differ from the suggestion. */
+  edited: boolean;
 }
 
 export type TxStatus = 'pending' | 'confirmed' | 'failed';
@@ -197,6 +219,7 @@ export interface TxApproval {
   /** gas * maxFeePerGas (+ L1 data fee), native base units */
   maxFee: string;
   l1Fee: string | null;
+  fees: FeeContext;
   summary: string;
   warnings: Warning[];
   decoded: DecodeResult;
@@ -293,6 +316,10 @@ export interface Api {
   'tx:prepare': { params: SendInput; result: PreparedTx };
   'tx:confirm': { params: { id: string }; result: { hash: Hex } };
   'tx:discard': { params: { id: string }; result: null };
+  /** Change the fee of a prepared send; returns what will now be signed. */
+  'tx:setFees': { params: { id: string; fees: FeeSettings }; result: PreparedTx };
+  /** The same for a dapp transaction waiting for approval. */
+  'approval:setFees': { params: { id: string; fees: FeeSettings }; result: ApprovalView };
   'activity:get': { params: { chainId: number; address: Address }; result: TxRecord[] };
   /** The receipt of one transaction in the wallet's activity. */
   'activity:details': { params: { chainId: number; hash: Hex }; result: TxDetails };

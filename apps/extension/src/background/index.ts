@@ -40,13 +40,25 @@ import type {
 } from '../shared/messages';
 import { PROVIDER_CHANNEL, type ProviderMessage } from '../shared/provider-protocol';
 import { getActivityFor } from './activity';
-import { installApprovalWindowTracking, nextApproval, settleApproval } from './approvals';
+import {
+  installApprovalWindowTracking,
+  nextApproval,
+  setApprovalFees,
+  settleApproval,
+} from './approvals';
 import { notifyAccountsChanged, notifyChainChanged, trackTab } from './events';
 import { listSites, revokeSite } from './permissions';
 import { handleProviderRequest, isAllowedOrigin } from './provider';
 import { getTxDetails } from './receipt';
 import { makeResolver } from './resolve';
-import { confirmSend, discardPrepared, prepareSend, SendError, shortError } from './send';
+import {
+  confirmSend,
+  discardPrepared,
+  prepareSend,
+  SendError,
+  setPreparedFees,
+  shortError,
+} from './send';
 import {
   getKeyring,
   installAutoLock,
@@ -354,6 +366,10 @@ const handlers: Handlers = {
   },
 
   'tx:confirm': ({ id }) => confirmSend(id),
+
+  'tx:setFees': ({ id, fees }) => setPreparedFees(id, fees),
+
+  'approval:setFees': ({ id, fees }) => setApprovalFees(id, fees),
 
   'tx:discard': async ({ id }) => {
     discardPrepared(id);

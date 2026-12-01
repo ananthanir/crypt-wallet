@@ -2,7 +2,7 @@
 
 A calm, MetaMask-style wallet for Chrome (Manifest V3) that explains every transaction in plain language.
 
-Two things set it apart from other wallets:
+What sets it apart from other wallets:
 
 - **No raw hex.** Calldata is decoded offline and shown as a sentence, such as "Allow Uniswap V2 Router to spend unlimited USDC", with warnings for risky requests.
 
@@ -199,4 +199,3 @@ The wallet decodes transactions without network lookups. Its datasets are built 
 | `pnpm format`                     | Prettier (write)                                                    |
 | `pnpm data:all`                   | rebuild chains, tokens and selector database                        |
 | `$env:LIVE='1'; pnpm test <name>` | opt-in tests that hit real RPCs (`networks.live`, `contracts.live`) |
-

@@ -5,11 +5,14 @@ import { formatUnits, type Hex } from 'viem';
 import { formatAmount, formatExact } from '../../shared/format';
 import type { Asset, PreparedTx } from '../../shared/messages';
 import { Banner, Button, CopyAndExplore, Field, FullAddress, Input, Screen } from '../ui';
+import { useDangerAck, Warnings } from '../../approval/components';
 import { useAction, useLoader, useWallet } from '../wallet';
+import { FeeEditor, FeeRow } from './FeeEditor';
 
 type Step =
   | { name: 'form' }
   | { name: 'review'; tx: PreparedTx }
+  | { name: 'fees'; tx: PreparedTx }
   | { name: 'sent'; hash: Hex; chainId: number };
 
 const assetKey = (a: Asset) => (a.kind === 'native' ? 'native' : a.address);
@@ -73,12 +76,34 @@ export function Send({ initialAsset, onDone }: { initialAsset: Asset; onDone: ()
     );
   }
 
+  if (step.name === 'fees') {
+    const { tx } = step;
+    return (
+      <FeeEditor
+        chainId={tx.chainId}
+        settings={tx.tx}
+        context={tx.fees}
+        l1Fee={tx.l1Fee}
+        sendsMax={tx.sendsMax}
+        onBack={() => setStep({ name: 'review', tx })}
+        onSave={async (fees) => {
+          const updated = await run('tx:setFees', { id: tx.id, fees });
+          setStep({ name: 'review', tx: updated });
+        }}
+      />
+    );
+  }
+
   if (step.name === 'review') {
     return (
       <Review
         tx={step.tx}
         busy={busy}
         error={error}
+        onEditFees={() => {
+          setError(null);
+          setStep({ name: 'fees', tx: step.tx });
+        }}
         onReject={() => {
           void run('tx:discard', { id: step.tx.id });
           setError(null);
@@ -190,18 +215,23 @@ function Review({
   error,
   onReject,
   onConfirm,
+  onEditFees,
 }: {
   tx: PreparedTx;
   busy: boolean;
   error: string | null;
   onReject: () => void;
   onConfirm: () => void;
+  onEditFees: () => void;
 }) {
   const { state } = useWallet();
   const net = useNetwork(tx.chainId);
   const native = net.nativeCurrency;
   const fromName = state.accounts.find((a) => a.address === tx.from)?.name ?? 'Your account';
   const isNative = tx.asset.address === null;
+  // Confirm stays off for a moment (so a double click on "Save" or "Review" can't send), and
+  // until any danger warning is acknowledged. Both start again each time this screen opens.
+  const { canConfirm, checkbox } = useDangerAck(tx.warnings);
   const gwei = (wei: string) =>
     `${Number(formatUnits(BigInt(wei), 9)).toLocaleString(undefined, { maximumFractionDigits: 4 })} gwei`;
 
@@ -213,7 +243,7 @@ function Review({
           <Button variant="secondary" className="flex-1" disabled={busy} onClick={onReject}>
             Reject
           </Button>
-          <Button className="flex-1" disabled={busy} onClick={onConfirm}>
+          <Button className="flex-1" disabled={busy || !canConfirm} onClick={onConfirm}>
             {busy ? 'Sending…' : 'Confirm'}
           </Button>
         </>
@@ -227,11 +257,9 @@ function Review({
         <p className="text-xs text-muted">on {net.name}</p>
       </div>
 
-      {tx.warnings.map((w, i) => (
-        <Banner key={i} tone={w.level === 'warning' ? 'warning' : 'info'}>
-          {w.message}
-        </Banner>
-      ))}
+      <Warnings warnings={tx.warnings} />
+      {/* Right under the warnings, so it is clear why Confirm is off. */}
+      {checkbox}
 
       <dl className="flex flex-col gap-3 text-sm">
         <div>
@@ -247,14 +275,18 @@ function Review({
             <FullAddress address={tx.recipient} />
           </dd>
         </div>
-        <div>
-          <dt className="text-xs text-muted">Max network fee</dt>
-          <dd className="tabular-nums">
-            {formatAmount(BigInt(tx.maxFee), native.decimals, 8)} {native.symbol}
-            {tx.l1Fee && <span className="text-xs text-muted"> (includes L1 data fee)</span>}
-          </dd>
-          <dd className="text-xs text-muted">The actual fee is usually lower.</dd>
-        </div>
+      </dl>
+
+      <FeeRow
+        chainId={tx.chainId}
+        settings={tx.tx}
+        context={tx.fees}
+        maxFee={tx.maxFee}
+        l1Fee={tx.l1Fee}
+        onEdit={onEditFees}
+      />
+
+      <dl className="flex flex-col gap-3 text-sm">
         {isNative && (
           <div>
             <dt className="text-xs text-muted">Total, at most</dt>

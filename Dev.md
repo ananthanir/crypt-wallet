@@ -288,8 +288,9 @@ Methods: `state:get`, `onboarding:generate`, `onboarding:create`, `wallet:unlock
 `wallet:lock`, `wallet:revealMnemonic`, `wallet:resetWithPhrase`, `account:add`,
 `account:select`, `account:rename`, `network:select`, `network:add`, `network:remove`,
 `network:setRpc`, `network:detectChainId`, `prefs:update`, `decoder:status`, `balances:get`, `token:lookup`,
-`token:add`, `token:remove`, `tx:prepare`, `tx:confirm`, `tx:discard`, `activity:get`, `activity:details`,
-`approval:next`, `approval:resolve`, `approval:ping`, `sites:list`, `sites:revoke`.
+`token:add`, `token:remove`, `tx:prepare`, `tx:confirm`, `tx:discard`, `tx:setFees`, `activity:get`,
+`activity:details`, `approval:next`, `approval:resolve`, `approval:setFees`, `approval:ping`,
+`sites:list`, `sites:revoke`.
 
 Most mutating methods return the new `WalletState`, which the UI swaps in. The popup also
 listens to `chrome.storage.onChanged` so changes made elsewhere (a dapp switching network,
@@ -635,6 +636,16 @@ requests not from frame 0, so embedded iframes can't use the wallet.
     while loading, then a tick if everything loaded; nothing spins), Send, Receive, Settings.
   - **Send:** asset, recipient (full address, checksum checked), amount or Max → review screen
     with the exact fee → confirm.
+  - **Editing the fee** (`screens/FeeEditor.tsx`, rules in `shared/fees.ts`): the review screen and
+    the dapp transaction approval show "Max network fee … likely about …" with an **Edit** button.
+    The editor page changes the max fee per gas and priority fee (in gwei) and the gas limit, with a
+    live preview, the network's base fee and the suggested values, and "Use the suggested fee".
+    Impossible settings can't be saved (gas under 21,000, tip above the max fee). Risky ones are
+    allowed with warnings: gas below the estimate or a likely cost 5× the suggestion (both danger,
+    which must be ticked off), a max fee below the base fee, or a worst case 10× the suggestion.
+    Saving sends the settings to the background, which validates them, re-checks the balance,
+    moves a "Max" amount to fit the new fee, and replaces what will be signed. On return the review
+    starts afresh (Confirm waits 1 s; warnings need ticking again).
   - **Receive:** address, QR code, explorer link.
   - **Add token:** look up by contract address; copycat warning.
   - **Settings:** animations (minimal/off), auto-lock (1–1440 minutes), show testnets, online
@@ -793,20 +804,20 @@ Small sizes use fewer, larger triangles, a thicker ribbon and brighter colours, 
 
 ## 14. Security model
 
-| Threat                                            | Defence                                                                                                                                                               |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stolen disk / storage                             | Only the encrypted vault is persisted. scrypt (128 MiB) + AES-256-GCM, header bound as AAD, KDF parameters bounded.                                                   |
-| Malicious web page                                | Sees only the provider. Origin comes from Chrome. Top frame only. Every signing request goes through the approval window; requests are capped (5 per site, 20 total). |
-| Content scripts reading secrets                   | Session storage is restricted to trusted contexts; UI methods accept only the extension's own pages.                                                                  |
-| Approving something different from what was shown | The background signs exactly the prepared/displayed fields. Requests are resolved by ID. Confirm is disabled for 1 s after each request appears.                      |
-| Blind signing                                     | `eth_sign` disabled; 32-byte hashes to `personal_sign` are danger.                                                                                                    |
-| Phishing sign-in                                  | SIWE domain compared with the site; malformed SIWE flagged.                                                                                                           |
-| Approval drainers                                 | Approvals and permits to personal accounts, unlimited approvals, approve-all NFTs, Permit2 and Seaport orders are flagged.                                            |
-| Text spoofing                                     | Hidden and bidi characters are flagged and shown as `[U+…]`; labels are cleaned; raw HTML rendering is banned by lint; look-alike (`xn--`) domains are flagged.       |
-| Fake tokens                                       | Copycat symbols (including look-alike letters) are flagged in reviews, Add token and the token list.                                                                  |
-| Malicious RPC from a site                         | https only, must answer the right `eth_chainId`, name/currency compared with the bundled chain list.                                                                  |
-| Cross-chain replay                                | Typed data for another chain is danger; typed data with no chain is a warning.                                                                                        |
-| Lost updates in storage                           | Writes are serialized per key.                                                                                                                                        |
+| Threat                                            | Defence                                                                                                                                                                                                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stolen disk / storage                             | Only the encrypted vault is persisted. scrypt (128 MiB) + AES-256-GCM, header bound as AAD, KDF parameters bounded.                                                                                                                                  |
+| Malicious web page                                | Sees only the provider. Origin comes from Chrome. Top frame only. Every signing request goes through the approval window; requests are capped (5 per site, 20 total).                                                                                |
+| Content scripts reading secrets                   | Session storage is restricted to trusted contexts; UI methods accept only the extension's own pages.                                                                                                                                                 |
+| Approving something different from what was shown | The background signs exactly the prepared/displayed fields. Fee edits are checked and applied by the background to what is shown; Confirm never carries values. Requests are resolved by ID. Confirm is disabled for 1 s after each request appears. |
+| Blind signing                                     | `eth_sign` disabled; 32-byte hashes to `personal_sign` are danger.                                                                                                                                                                                   |
+| Phishing sign-in                                  | SIWE domain compared with the site; malformed SIWE flagged.                                                                                                                                                                                          |
+| Approval drainers                                 | Approvals and permits to personal accounts, unlimited approvals, approve-all NFTs, Permit2 and Seaport orders are flagged.                                                                                                                           |
+| Text spoofing                                     | Hidden and bidi characters are flagged and shown as `[U+…]`; labels are cleaned; raw HTML rendering is banned by lint; look-alike (`xn--`) domains are flagged.                                                                                      |
+| Fake tokens                                       | Copycat symbols (including look-alike letters) are flagged in reviews, Add token and the token list.                                                                                                                                                 |
+| Malicious RPC from a site                         | https only, must answer the right `eth_chainId`, name/currency compared with the bundled chain list.                                                                                                                                                 |
+| Cross-chain replay                                | Typed data for another chain is danger; typed data with no chain is a warning.                                                                                                                                                                       |
+| Lost updates in storage                           | Writes are serialized per key.                                                                                                                                                                                                                       |
 
 Accepted risks: "Reset with recovery phrase" replaces the wallet without the old password
 (like MetaMask's forgot-password flow); plain-http sites may connect (with a warning); private
@@ -827,7 +838,8 @@ keys exist briefly as JavaScript strings while signing.
     collisions, typed data (permits, Permit2, chain checks, hidden characters, no chain),
     personal_sign and SIWE, the selector database format.
   - **extension:** provider behaviour, formatting, the storage serializer, approval queue
-    limits.
+    limits, fee rules, and fee editing end to end (`fee-signing.test.ts`: both send paths against a
+    fake RPC; the signed transaction is decoded and compared with what was shown).
 - Live tests (`*.live.test.ts`) are skipped unless `LIVE=1`; they check every built-in RPC,
   default token and known contract against real chains and Sourcify, and read a recent
   token-moving transaction on Ethereum and Base for the activity details (`receipt.live`).

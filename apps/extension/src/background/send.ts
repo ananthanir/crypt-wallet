@@ -15,17 +15,62 @@ import {
   type Hex,
 } from 'viem';
 import { publicActionsL2 } from 'viem/op-stack';
+import { maxTotalFee, sameSettings, toSettings, withFeeWarnings } from '../shared/fees';
 import { AmountError, formatAmount, parseAmount } from '../shared/format';
-import type { PreparedTx, SendInput, Warning } from '../shared/messages';
+import type { FeeContext, FeeSettings, PreparedTx, SendInput, Warning } from '../shared/messages';
+import { checkedFees } from './fee-input';
 import { publicClient, transport } from './rpc';
 import { requireKeyring } from './session';
 import { addActivity, sameAddress } from './store';
 import { findToken } from './tokens';
 
 const TTL_MS = 5 * 60_000;
-const pending = new Map<string, PreparedTx>();
+const EXPIRED = 'This review expired. Please review the transaction again.';
+
+interface Prepared {
+  tx: PreparedTx;
+  /** Warnings that don't depend on the fee, kept for when the fee is changed. */
+  warnings: Warning[];
+}
+const pending = new Map<string, Prepared>();
 
 export class SendError extends Error {}
+
+/**
+ * The value to send in the native coin once the fee is known, or an error if the balance
+ * can't cover it. For "Max" it is whatever the highest possible fee leaves over. For token
+ * transfers the value stays 0 and only the fee must be covered.
+ */
+function valueAfterFee(p: {
+  isToken: boolean;
+  sendsMax: boolean;
+  value: bigint;
+  balance: bigint;
+  maxFee: bigint;
+  native: { symbol: string; decimals: number };
+}): bigint {
+  const { symbol, decimals } = p.native;
+  if (p.isToken) {
+    if (p.maxFee > p.balance) {
+      throw new SendError(
+        `Not enough ${symbol} for the network fee (up to ${formatAmount(p.maxFee, decimals)})`,
+      );
+    }
+    return p.value;
+  }
+  if (p.sendsMax) {
+    if (p.balance - p.maxFee <= 0n) {
+      throw new SendError('Balance is too low to cover the network fee');
+    }
+    return p.balance - p.maxFee;
+  }
+  if (p.value + p.maxFee > p.balance) {
+    throw new SendError(
+      `Not enough ${symbol} for amount + network fee: you have ${formatAmount(p.balance, decimals)}`,
+    );
+  }
+  return p.value;
+}
 
 /** Validate a typed recipient address, including the EIP-55 checksum when mixed-case. */
 export function parseRecipient(input: string): Address {
@@ -55,10 +100,14 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
   const recipient = parseRecipient(input.to);
   const warnings: Warning[] = [];
 
-  const [nativeBalance, recipientCode, fees] = await Promise.all([
+  const [nativeBalance, recipientCode, fees, baseFee] = await Promise.all([
     client.getBalance({ address: from }),
     client.getCode({ address: recipient }),
     client.estimateFeesPerGas(),
+    client.getBlock().then(
+      (block) => block.baseFeePerGas,
+      () => null,
+    ),
   ]);
 
   let asset: PreparedTx['asset'];
@@ -114,6 +163,7 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
   } catch (e) {
     throw new SendError(`This transfer would fail: ${shortError(e)}`);
   }
+  const estimatedGas = gas;
   if (data) gas = (gas * 12n) / 10n; // headroom for contract calls
 
   let l1Fee: bigint | null = null;
@@ -122,26 +172,25 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
       .extend(publicActionsL2())
       .estimateL1Fee({ account: from, to: txTo, value, data, chain: net.chain });
   }
-  // Worst case: L2 gas at maxFeePerGas, plus L1 data fee with 25% headroom.
-  const maxFee = gas * fees.maxFeePerGas + (l1Fee ? (l1Fee * 125n) / 100n : 0n);
-  const sym = net.nativeCurrency.symbol;
-  const dec = net.nativeCurrency.decimals;
-
-  if (input.asset.kind === 'native') {
-    if (input.max) {
-      value = nativeBalance - maxFee;
-      if (value <= 0n) throw new SendError(`Balance is too low to cover the network fee`);
-      amount = value;
-    } else if (value + maxFee > nativeBalance) {
-      throw new SendError(
-        `Not enough ${sym} for amount + network fee: you have ${formatAmount(nativeBalance, dec)}`,
-      );
-    }
-  } else if (maxFee > nativeBalance) {
-    throw new SendError(
-      `Not enough ${sym} for the network fee (up to ${formatAmount(maxFee, dec)})`,
-    );
-  }
+  const chosen = { gas, ...fees };
+  const maxFee = maxTotalFee(chosen, l1Fee);
+  const isToken = input.asset.kind !== 'native';
+  const sendsMax = !isToken && !!input.max;
+  value = valueAfterFee({
+    isToken,
+    sendsMax,
+    value,
+    balance: nativeBalance,
+    maxFee,
+    native: net.nativeCurrency,
+  });
+  if (!isToken) amount = value;
+  const feeContext: FeeContext = {
+    suggested: toSettings(chosen),
+    estimatedGas: estimatedGas.toString(),
+    baseFeePerGas: baseFee?.toString() ?? null,
+    edited: false,
+  };
 
   // An EIP-7702 delegated account is still a personal account, not a contract.
   if (isContractCode(recipientCode)) {
@@ -175,12 +224,51 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
     },
     maxFee: maxFee.toString(),
     l1Fee: l1Fee?.toString() ?? null,
-    warnings,
+    fees: feeContext,
+    sendsMax,
+    warnings: withFeeWarnings(warnings, chosen, feeContext),
     expiresAt: Date.now() + TTL_MS,
   };
   prunePending();
-  pending.set(prepared.id, prepared);
+  pending.set(prepared.id, { tx: prepared, warnings });
   return prepared;
+}
+
+/**
+ * Apply the user's own fee settings to a prepared send. The result replaces what was
+ * prepared, so Confirm signs exactly what is then shown. If the settings are unusable or the
+ * balance can't cover them, nothing changes.
+ */
+export async function setPreparedFees(id: string, settings: FeeSettings): Promise<PreparedTx> {
+  const entry = pending.get(id);
+  if (!entry || entry.tx.expiresAt < Date.now()) throw new SendError(EXPIRED);
+  const fees = checkedFees(settings, (message) => new SendError(message));
+  const old = entry.tx;
+  const net = getNetwork(old.chainId);
+  const balance = await publicClient(old.chainId).getBalance({ address: old.from });
+  const maxFee = maxTotalFee(fees, old.l1Fee === null ? null : BigInt(old.l1Fee));
+  const isToken = old.asset.address !== null;
+  const value = valueAfterFee({
+    isToken,
+    sendsMax: old.sendsMax,
+    value: BigInt(old.tx.value),
+    balance,
+    maxFee,
+    native: net.nativeCurrency,
+  });
+  const context = { ...old.fees, edited: !sameSettings(toSettings(fees), old.fees.suggested) };
+  const next: PreparedTx = {
+    ...old,
+    amount: isToken ? old.amount : value.toString(),
+    tx: { ...old.tx, value: value.toString(), ...toSettings(fees) },
+    maxFee: maxFee.toString(),
+    fees: context,
+    warnings: withFeeWarnings(entry.warnings, fees, context),
+  };
+  // Confirmed or discarded while the balance was being read? Then there is nothing to change.
+  if (pending.get(id) !== entry) throw new SendError(EXPIRED);
+  pending.set(id, { ...entry, tx: next });
+  return next;
 }
 
 function parseAmountOrThrow(s: string, decimals: number): bigint {
@@ -194,7 +282,7 @@ function parseAmountOrThrow(s: string, decimals: number): bigint {
 
 function prunePending(): void {
   const now = Date.now();
-  for (const [id, p] of pending) if (p.expiresAt < now) pending.delete(id);
+  for (const [id, p] of pending) if (p.tx.expiresAt < now) pending.delete(id);
 }
 
 /**
@@ -240,11 +328,9 @@ export function discardPrepared(id: string): void {
 }
 
 export async function confirmSend(id: string): Promise<{ hash: Hex }> {
-  const p = pending.get(id);
+  const p = pending.get(id)?.tx;
   pending.delete(id); // single use, even if sending fails
-  if (!p || p.expiresAt < Date.now()) {
-    throw new SendError('This review expired. Please review the transaction again.');
-  }
+  if (!p || p.expiresAt < Date.now()) throw new SendError(EXPIRED);
   const hash = await signAndSend({
     chainId: p.chainId,
     from: p.from,

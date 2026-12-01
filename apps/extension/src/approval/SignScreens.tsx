@@ -4,6 +4,7 @@ import { formatUnits } from 'viem';
 import { formatAmount } from '../shared/format';
 import type { ApprovalView } from '../shared/messages';
 import { Button, Screen } from '../popup/ui';
+import { FeeRow } from '../popup/screens/FeeEditor';
 import { useAction } from '../popup/wallet';
 import {
   AccountName,
@@ -99,9 +100,11 @@ function CallDetails({ call, labels }: { call: DecodedCall; labels: Record<strin
 export function TransactionScreen({
   view,
   settle,
+  onEditFees,
 }: {
   view: Extract<ApprovalView, { type: 'transaction' }>;
   settle: Settle;
+  onEditFees: () => void;
 }) {
   const { tx } = view;
   const net = useNetwork(tx.chainId);
@@ -153,11 +156,6 @@ export function TransactionScreen({
         <Row label="From">
           <AccountName address={tx.from} labels={tx.labels} />
         </Row>
-        <Row label="Max network fee">
-          <span className="tabular-nums">
-            {formatAmount(BigInt(tx.maxFee), n.decimals, 8)} {n.symbol}
-          </span>
-        </Row>
         {value > 0n && (
           <Row label="Sends">
             <span className="tabular-nums">
@@ -166,6 +164,15 @@ export function TransactionScreen({
           </Row>
         )}
       </div>
+
+      <FeeRow
+        chainId={tx.chainId}
+        settings={tx}
+        context={tx.fees}
+        maxFee={tx.maxFee}
+        l1Fee={tx.l1Fee}
+        onEdit={onEditFees}
+      />
 
       {d.kind === 'call' && (
         <Section title="What it calls">

@@ -24,15 +24,18 @@ import {
 import { network as getNetwork } from './network-registry';
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 import { publicActionsL2 } from 'viem/op-stack';
+import { maxTotalFee, sameSettings, toSettings, withFeeWarnings } from '../shared/fees';
+import type { FeeContext } from '../shared/messages';
 import { RpcErrors } from '../shared/provider-protocol';
-import { requestApproval } from './approvals';
+import { requestApproval, type EditFees } from './approvals';
+import { checkedFees } from './fee-input';
 import { getSite } from './permissions';
 import { labelAll, makeResolver } from './resolve';
 import { ensureSelectorDb } from './selector-db';
 import { lookupSignaturesOnline } from './online-lookup';
 import { fail, paramsArray } from './rpc-errors';
 import { publicClient } from './rpc';
-import { shortError, signAndSend } from './send';
+import { SendError, shortError, signAndSend } from './send';
 import { getKeyring, requireKeyring } from './session';
 import { accountName, addActivity, getPrefs, sameAddress } from './store';
 
@@ -131,7 +134,7 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   const extraWarnings: Warning[] = [];
 
   // Independent lookups run together; the approval window opens only after all of them.
-  const [estimate, fees, balance, l1Fee] = await Promise.all([
+  const [estimate, fees, balance, l1Fee, baseFee] = await Promise.all([
     client.estimateGas({ account: from, to: to ?? undefined, value, data: data ?? undefined }).then(
       (g) => ({ ok: true as const, gas: g }),
       (e: unknown) => ({ ok: false as const, error: shortError(e) }),
@@ -144,6 +147,10 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
           .estimateL1Fee({ account: from, to, value, data: data ?? undefined, chain: net.chain })
           .catch(() => null)
       : Promise.resolve(null),
+    client.getBlock().then(
+      (block) => block.baseFeePerGas,
+      () => null,
+    ),
     data ? ensureSelectorDb() : Promise.resolve(),
   ]);
 
@@ -160,13 +167,22 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
     });
   }
 
-  const maxFee = gas * fees.maxFeePerGas + (l1Fee ? (l1Fee * 125n) / 100n : 0n);
-  if (value + maxFee > balance) {
-    extraWarnings.push({
-      level: 'danger',
-      message: `Not enough ${net.nativeCurrency.symbol} to cover the amount and network fee. The transaction will likely fail.`,
-    });
-  }
+  const chosen = { gas, ...fees };
+  const feeContext: FeeContext = {
+    suggested: toSettings(chosen),
+    estimatedGas: estimate.ok ? estimate.gas.toString() : null,
+    baseFeePerGas: baseFee?.toString() ?? null,
+    edited: false,
+  };
+  const balanceWarnings = (maxFee: bigint, have: bigint): Warning[] =>
+    value + maxFee > have
+      ? [
+          {
+            level: 'danger',
+            message: `Not enough ${net.nativeCurrency.symbol} to cover the amount and network fee. The transaction will likely fail.`,
+          },
+        ]
+      : [];
 
   const resolver = makeResolver(chainId, await ownAccounts(origin));
   let decoded = decodeTransaction({ chainId, to, data });
@@ -196,6 +212,31 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
   );
   const labels = await labelAll(resolver, [from, ...(to ? [to] : []), ...allAddresses(decoded)]);
 
+  const otherWarnings = [...extraWarnings, ...warnings];
+  const maxFee = maxTotalFee(chosen, l1Fee);
+
+  // The user may change the fee while the request waits; everything else stays as built.
+  const editFees: EditFees = async (settings, current) => {
+    const edited = checkedFees(settings, (message) => new SendError(message));
+    const have = await client.getBalance({ address: from });
+    const most = maxTotalFee(edited, l1Fee);
+    const context = {
+      ...feeContext,
+      edited: !sameSettings(toSettings(edited), feeContext.suggested),
+    };
+    return {
+      ...current,
+      ...toSettings(edited),
+      maxFee: most.toString(),
+      fees: context,
+      warnings: withFeeWarnings(
+        [...balanceWarnings(most, have), ...otherWarnings],
+        edited,
+        context,
+      ),
+    };
+  };
+
   // Signing and broadcasting run as part of "Confirm", so a failure (e.g. insufficient
   // funds, nonce too low) shows in the approval window, not only in the dapp.
   return requestApproval(
@@ -208,27 +249,33 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
         to,
         value: value.toString(),
         data,
-        gas: gas.toString(),
-        maxFeePerGas: fees.maxFeePerGas.toString(),
-        maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+        ...toSettings(chosen),
         maxFee: maxFee.toString(),
         l1Fee: l1Fee?.toString() ?? null,
+        fees: feeContext,
         summary,
-        warnings: sortWarnings([...extraWarnings, ...warnings]),
+        warnings: withFeeWarnings(
+          [...balanceWarnings(maxFee, balance), ...otherWarnings],
+          chosen,
+          feeContext,
+        ),
         decoded,
         labels,
       },
     },
-    async () => {
+    async (_result, view) => {
+      if (view.type !== 'transaction') throw new Error('Not a transaction request');
+      // The fee as the user last saw it; the rest is what this request was built with.
+      const { gas: gasLimit, maxFeePerGas, maxPriorityFeePerGas } = view.tx;
       const hash = await signAndSend({
         chainId,
         from,
         to,
         value: value.toString(),
         data,
-        gas: gas.toString(),
-        maxFeePerGas: fees.maxFeePerGas.toString(),
-        maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+        gas: gasLimit,
+        maxFeePerGas,
+        maxPriorityFeePerGas,
       });
       await addActivity({
         hash,
@@ -248,6 +295,7 @@ export async function sendTransaction(origin: string, params: unknown): Promise<
       });
       return hash;
     },
+    editFees,
   );
 }
 
