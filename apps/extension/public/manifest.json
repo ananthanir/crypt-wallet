@@ -3,7 +3,7 @@
   "name": "Anfinia",
   "short_name": "Anfinia",
   "version": "0.2.0",
-  "description": "A calm EVM wallet.",
+  "description": "A calm EVM wallet that explains every transaction in plain language before you sign, with clear warnings for risky requests.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon-16.png",

@@ -13,6 +13,12 @@ const AUTOLOCK_ALARM = 'autolock';
 
 let keyring: Keyring | null = null;
 let restoring: Promise<Keyring | null> | null = null;
+/**
+ * Bumped by every lock and unlock. A rebuild from the session key that started before one of
+ * them is out of date when it finishes, and is thrown away: otherwise a Lock pressed while the
+ * keyring was being rebuilt would be undone a moment later.
+ */
+let generation = 0;
 
 const lockListeners: (() => void)[] = [];
 /** Called after every unlock and lock (including auto-lock), e.g. to notify dapps. */
@@ -37,10 +43,18 @@ async function restore(): Promise<Keyring | null> {
 /** The unlocked keyring, restoring it from the session if the worker restarted. */
 export async function getKeyring(): Promise<Keyring | null> {
   if (keyring && !keyring.isLocked) return keyring;
-  restoring ??= restore().finally(() => {
-    restoring = null;
-  });
+  const started = generation;
+  if (!restoring) {
+    const attempt: Promise<Keyring | null> = restore().finally(() => {
+      if (restoring === attempt) restoring = null; // a newer attempt may have replaced it
+    });
+    restoring = attempt;
+  }
   const k = await restoring;
+  if (generation !== started) {
+    k?.lock(); // locked or unlocked anew meanwhile: that decision stands
+    return keyring && !keyring.isLocked ? keyring : null;
+  }
   if (k) keyring = k;
   return keyring;
 }
@@ -53,6 +67,8 @@ export async function requireKeyring(): Promise<Keyring> {
 
 /** Install an unlocked keyring (after create or password unlock). */
 export async function setUnlocked(k: Keyring): Promise<void> {
+  generation++;
+  restoring = null;
   keyring?.lock();
   keyring = k;
   await setSessionKey(k.exportSessionKey());
@@ -61,6 +77,8 @@ export async function setUnlocked(k: Keyring): Promise<void> {
 }
 
 export async function lock(): Promise<void> {
+  generation++;
+  restoring = null;
   keyring?.lock();
   keyring = null;
   await clearSessionKey();
