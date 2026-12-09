@@ -143,9 +143,14 @@ describe('inpage provider ↔ content bridge', () => {
     err.mockRestore();
   });
 
-  it('is frozen so pages cannot swap its methods', () => {
+  it('lets dapps add their own properties (Uniswap sets autoRefreshOnNetworkChange)', () => {
     const { provider } = setup(() => ({ result: null }));
-    expect(Object.isFrozen(provider)).toBe(true);
+    // Test files are ES modules, so this runs in strict mode like a dapp's bundle: on a frozen
+    // object the assignment would throw "object is not extensible".
+    expect(() => {
+      (provider as unknown as Record<string, unknown>).autoRefreshOnNetworkChange = false;
+    }).not.toThrow();
+    expect((provider as unknown as Record<string, unknown>).autoRefreshOnNetworkChange).toBe(false);
   });
 });
 
@@ -248,6 +253,18 @@ describe('EIP-6963 and window.ethereum', () => {
     const p = createProvider(new FakeWindow() as never);
     expect(installWindowEthereum(free, p)).toBe(true);
     expect(free.ethereum).toBe(p);
+  });
+
+  it('lets another wallet take window.ethereum with a plain assignment', () => {
+    // MetaMask does `window.ethereum = provider`, which throws in strict mode when the
+    // property is read-only.
+    const win = {} as { ethereum?: unknown };
+    installWindowEthereum(win, createProvider(new FakeWindow() as never));
+    const other = { isMetaMask: true };
+    expect(() => {
+      win.ethereum = other;
+    }).not.toThrow();
+    expect(win.ethereum).toBe(other);
   });
 });
 

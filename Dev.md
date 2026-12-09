@@ -545,7 +545,7 @@ about 30 s, so nothing important may live only in memory.
 | `provider.ts`         | EIP-1193 dispatch for dapps: accounts, permissions, chain switch/add, signing, read-only passthrough to the RPC.                                                                                                                                                                                                                                                                                       |
 | `dapp-sign.ts`        | `eth_sendTransaction`, `personal_sign`, `eth_signTypedData_v3/v4`: validate, decode, describe, queue for approval, sign on confirm.                                                                                                                                                                                                                                                                    |
 | `approvals.ts`        | The approval queue and window: one window, one request at a time, queue limits, reject-all when the window closes.                                                                                                                                                                                                                                                                                     |
-| `permissions.ts`      | Per-site permissions (which accounts a site may see).                                                                                                                                                                                                                                                                                                                                                  |
+| `permissions.ts`      | Per-site permissions (which accounts a site may see). Re-approving a site that is already connected (for example after the wallet locked) keeps the date it first connected.                                                                                                                                                                                                                           |
 | `events.ts`           | Remembers which tabs use the provider (in session storage) and pushes `accountsChanged` / `chainChanged` to them.                                                                                                                                                                                                                                                                                      |
 | `selector-db.ts`      | Loads `data/selectors.bin.gz` once (gzip via `DecompressionStream`).                                                                                                                                                                                                                                                                                                                                   |
 | `online-lookup.ts`    | Optional, off by default: asks Sourcify's API about one unknown selector (only the selector is sent).                                                                                                                                                                                                                                                                                                  |
@@ -604,12 +604,20 @@ requests not from frame 0, so embedded iframes can't use the wallet.
 
 - EIP-1193 `request`, `on`/`once`/`removeListener`/`off`, `isConnected`, legacy `enable`.
 - Emits `connect`, `chainChanged`, `accountsChanged`, `disconnect`.
-- Frozen object, `isAnfinia: true`.
+- Until it knows the chain, the provider asks for `eth_chainId` after a request to learn it and
+  emit `connect`. Only one such check is in flight at a time, so a dapp firing many requests
+  while it loads doesn't trigger one extra round-trip per request.
+- Plain, extensible object, `isAnfinia: true`. It is deliberately **not frozen**: dapps written
+  for MetaMask add their own properties to the provider (Uniswap sets
+  `autoRefreshOnNetworkChange = false`), and on a frozen object that throws in strict mode and
+  stops the page loading.
 - **EIP-6963:** announces `{ uuid, name, icon, rdns }` with the provider on load and on every
   `eip6963:requestProvider`. This is how Remix and other modern dapps list several wallets.
   (The `rdns` `io.github.anfinia` is a placeholder; replace it with a domain you own.)
-- **`window.ethereum`:** set only if no other wallet set it first, and configurable, so this
-  wallet never breaks another one.
+- **`window.ethereum`:** set only if no other wallet set it first. It is a writable,
+  configurable property, so another wallet's plain `window.ethereum = provider` succeeds
+  (a read-only property makes MetaMask log "error setting the global Ethereum provider"). The
+  last wallet to assign wins; every wallet stays reachable through EIP-6963.
 
 ### 11.3 The bridge (`src/content/bridge.ts`)
 

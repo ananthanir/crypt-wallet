@@ -35,6 +35,7 @@ import type {
 import { PROVIDER_CHANNEL, type ProviderMessage } from '../shared/provider-protocol';
 import { getActivityFor } from './activity';
 import {
+  findApproval,
   installApprovalWindowTracking,
   nextApproval,
   setApprovalFees,
@@ -174,7 +175,7 @@ const handlers: Handlers = {
     // Never overwrite an existing vault from here; that would destroy the user's keys.
     if (await hasVault()) throw new Error('A wallet already exists');
     const { keyring, vault } = await Keyring.create(password, mnemonic);
-    await setStoredVault(vault);
+    await serialized('vault', () => setStoredVault(vault));
     await syncToolbarPopup();
     await setUnlocked(keyring);
     await updatePrefs({ selectedAddress: keyring.getAccounts()[0]!.address });
@@ -325,9 +326,13 @@ const handlers: Handlers = {
   'wallet:resetWithPhrase': async ({ mnemonic, password }) => {
     // Build the new keyring first: a typo in the phrase or a weak password must not wipe anything.
     const { keyring, vault } = await Keyring.create(password, mnemonic);
-    await lock();
-    await clearWalletData();
-    await setStoredVault(vault);
+    // Through the same lock as account:add, so an account being added to the old wallet
+    // can't write its vault over the new one afterwards.
+    await serialized('vault', async () => {
+      await lock();
+      await clearWalletData();
+      await setStoredVault(vault);
+    });
     await syncToolbarPopup();
     await setUnlocked(keyring);
     await updatePrefs({ selectedAddress: keyring.getAccounts()[0]!.address });
@@ -398,8 +403,8 @@ const handlers: Handlers = {
       await settleApproval(id, false);
       return null;
     }
-    const view = nextApproval();
-    if (view?.id === id && view.type === 'connect') {
+    const view = findApproval(id);
+    if (view?.type === 'connect') {
       // The user picked accounts in the UI; accept only accounts that are really ours.
       const own = await ownAddresses();
       const picked = (accounts ?? []).filter((a) => own.some((o) => sameAddress(o, a)));

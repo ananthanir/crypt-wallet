@@ -27,7 +27,8 @@ export async function getSite(origin: string): Promise<SitePermission | undefine
 export function grantSite(origin: string, accounts: Address[]): Promise<void> {
   return serialized(KEY, async () => {
     const map = await load();
-    map[origin] = { origin, accounts, connectedAt: Date.now() };
+    // Re-approving (e.g. after a lock) keeps when the site first connected.
+    map[origin] = { origin, accounts, connectedAt: map[origin]?.connectedAt ?? Date.now() };
     await save(map);
   });
 }

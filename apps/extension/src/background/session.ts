@@ -70,7 +70,9 @@ export async function lock(): Promise<void> {
 
 /** Reset the idle auto-lock timer. Called on every UI request while unlocked. */
 export async function touch(): Promise<void> {
-  if (!keyring) return;
+  // getKeyring, not the bare variable: right after a worker restart the keyring is only in
+  // session storage, and the user's first action must still push the auto-lock back.
+  if (!(await getKeyring())) return;
   const { autoLockMinutes } = await getPrefs();
   await chrome.alarms.create(AUTOLOCK_ALARM, { delayInMinutes: Math.max(1, autoLockMinutes) });
 }
