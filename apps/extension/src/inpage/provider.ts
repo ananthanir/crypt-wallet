@@ -54,6 +54,7 @@ export function createProvider(win: Win): Eip1193Provider {
   const listeners = new Map<string, Set<Listener>>();
   let connected = false;
   let chainId: string | null = null;
+  let probing: Promise<void> | null = null;
 
   const emit = (event: string, ...args: unknown[]) => {
     for (const l of [...(listeners.get(event) ?? [])]) {
@@ -133,11 +134,17 @@ export function createProvider(win: Win): Eip1193Provider {
       }
       const result = await send(method, params);
       if (method === 'eth_chainId' && typeof result === 'string') setChain(result);
-      else if (!connected)
-        void send('eth_chainId').then(
-          (id) => typeof id === 'string' && setChain(id),
-          () => {},
-        );
+      else if (!connected && !probing) {
+        // One probe at a time, however many requests a dapp fires while loading.
+        probing = send('eth_chainId')
+          .then(
+            (id) => void (typeof id === 'string' && setChain(id)),
+            () => {},
+          )
+          .finally(() => {
+            probing = null;
+          });
+      }
       return result;
     },
 
@@ -164,7 +171,11 @@ export function createProvider(win: Win): Eip1193Provider {
     enable: () => provider.request({ method: 'eth_requestAccounts' }),
   };
 
-  return Object.freeze(provider);
+  // Deliberately not frozen. Dapps written for MetaMask add their own properties to the
+  // provider (for example `autoRefreshOnNetworkChange = false`), and module code runs in strict
+  // mode, so on a frozen object that assignment throws and takes the whole page down. The
+  // provider holds no secrets and the page can already reach it, so freezing protected nothing.
+  return provider;
 }
 
 /** EIP-6963: announce now, and again whenever a dapp asks. */
@@ -183,11 +194,15 @@ export function announce(win: Win, provider: Eip1193Provider, uuid: string): voi
  */
 export function installWindowEthereum(win: object, provider: Eip1193Provider): boolean {
   if ('ethereum' in win && (win as { ethereum?: unknown }).ethereum) return false;
+  // Writable, like a plain `window.ethereum = provider`. Other wallets set the global with a
+  // plain assignment, which throws on a read-only property (MetaMask then logs "encountered an
+  // error setting the global Ethereum provider"). With this, whichever wallet assigns last
+  // wins, and every wallet stays reachable through EIP-6963 either way.
   Object.defineProperty(win, 'ethereum', {
     value: provider,
-    configurable: true, // lets another wallet replace it if the user prefers that one
+    configurable: true,
     enumerable: false,
-    writable: false,
+    writable: true,
   });
   return true;
 }

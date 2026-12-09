@@ -154,7 +154,11 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
       );
     }
     asset = { symbol: token.symbol, decimals: token.decimals, address: token.address };
-    if (!tokenBalanceRead?.ok) throw tokenBalanceRead?.error;
+    if (!tokenBalanceRead?.ok) {
+      throw new SendError(
+        `Could not read your ${token.symbol} balance: ${shortError(tokenBalanceRead?.error)}`,
+      );
+    }
     const tokenBalance = tokenBalanceRead.balance;
     amount = input.max ? tokenBalance : parseAmountOrThrow(input.amount, token.decimals);
     if (amount === 0n) throw new SendError(`You have no ${token.symbol} to send`);
@@ -181,6 +185,9 @@ export async function prepareSend(input: SendInput, ownAccounts: Address[]): Pro
       ? client
           .extend(publicActionsL2())
           .estimateL1Fee({ account: from, to: txTo, value, data, chain: net.chain })
+          .catch((e: unknown) => {
+            throw new SendError(`Could not estimate the L1 data fee: ${shortError(e)}`);
+          })
       : null,
   ]);
   if (!estimate.ok) throw new SendError(`This transfer would fail: ${shortError(estimate.error)}`);

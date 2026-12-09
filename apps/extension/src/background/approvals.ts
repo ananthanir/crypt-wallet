@@ -135,6 +135,11 @@ export function nextApproval(): ApprovalView | null {
   return queue[0]?.view ?? null;
 }
 
+/** A waiting request by id, wherever it is in the queue. */
+export function findApproval(id: string): ApprovalView | null {
+  return queue.find((p) => p.view.id === id)?.view ?? null;
+}
+
 /** Resolves once the approved action finished; throws its error so the window can show it. */
 export async function settleApproval(
   id: string,
