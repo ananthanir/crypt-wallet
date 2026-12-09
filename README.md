@@ -1,47 +1,35 @@
 # Anfinia
 
-A calm, MetaMask-style wallet for Chrome (Manifest V3) that explains every transaction in plain language.
+A calm Ethereum wallet for Chrome that explains every transaction in plain language.
 
-What sets it apart from other wallets:
+Instead of raw hex, Anfinia shows what a transaction does, such as "Allow Uniswap V2 Router to
+spend unlimited USDC", and warns you about risky requests. Decoding works offline.
 
-- **No raw hex.** Calldata is decoded offline and shown as a sentence, such as "Allow Uniswap V2 Router to spend unlimited USDC", with warnings for risky requests.
-
-> Status: early (v0.1.0).
+> **Early software (v0.2.0).** Use testnets or small amounts.
 
 ## Features
 
-- Expanded view: open the wallet in a full browser tab (the ⤢ button in the popup's header), like MetaMask's "expand view". The popup closes whenever it loses focus; the tab doesn't. Setup always happens in a tab: the wallet opens one on first install, and until a wallet exists, clicking the toolbar icon opens (or focuses) that tab instead of the popup.
-- A calm card-style design with rounded corners, the same in the toolbar popup and the expanded tab.
-- Light, dark or match-system theme, switched with sun / moon / half-circle symbols in the welcome page's top-right corner and in Settings.
-- Create a wallet (12 or 24 word BIP-39 phrase) or import one; several accounts that match MetaMask's addresses.
-- Password-encrypted vault (scrypt + AES-256-GCM) that auto-locks.
-- Send and receive the native currency and ERC-20 tokens; token balances and activity.
-- Built-in networks: Ethereum, Base, Arbitrum One, OP Mainnet, Polygon, Sepolia and Base Sepolia, using free public RPCs. You can use your own RPC for any network or add custom networks.
-- Dapp connection through EIP-1193 (`window.ethereum`) and EIP-6963 (multi-wallet discovery), per-site permissions.
-- Transaction, message (`personal_sign`, Sign-In with Ethereum) and EIP-712 typed-data signing, each decoded and explained before you confirm.
-- Risk warnings: unlimited approvals, approvals to personal accounts, copycat tokens, phishing sign-ins, hidden characters in text, signatures for the wrong chain, and more.
-- Offline-first decoding: a bundled database of about 724,000 function selectors. An optional online lookup (off by default) sends only the 4-byte selector.
+- **Accounts:** create a wallet (12 or 24 word recovery phrase) or import one. Several accounts,
+  with the same addresses as MetaMask.
+- **Security:** password-encrypted vault (scrypt and AES-256-GCM) that locks itself after a set
+  time.
+- **Send and receive** ETH and ERC-20 tokens, with balances and activity.
+- **Networks:** Ethereum, Base, Arbitrum One, OP Mainnet, Polygon, Sepolia and Base Sepolia,
+  through free public RPCs. Use your own RPC or add any network.
+- **Dapps:** connects through EIP-1193 (`window.ethereum`) and EIP-6963. You choose which
+  accounts each site can see.
+- **Plain-language signing:** transactions, messages (including Sign-In with Ethereum) and
+  EIP-712 typed data are decoded and explained before you confirm.
+- **Warnings** for unlimited approvals, approvals to personal accounts, copycat tokens,
+  phishing sign-ins, hidden characters, signatures for the wrong network and more.
+- **Offline decoding** with a built-in database of about 724,000 functions. An optional online
+  lookup (off by default) sends only the 4-byte function ID.
+- **Light, dark or system theme.** Use it as a toolbar popup or in a full tab.
 
-## Repository layout
+## Run it locally
 
-```
-apps/extension/    Chrome extension (Vite + React + Tailwind)
-packages/vault/    BIP-39 / BIP-44 keys, scrypt + AES-256-GCM encrypted vault, in-memory keyring
-packages/networks/ built-in networks, RPCs, default tokens, chain and token snapshots
-packages/decoder/  offline calldata / typed-data / message decoding and risk warnings
-scripts/data/      builds the offline datasets
-data/              dataset docs and licenses (data/raw/ holds git-ignored download caches)
-```
-
-More detail: [Dev.md](Dev.md) explains the whole app, every component and library, and how the data was built. [plan.md](plan.md) holds the original plan.
-
-## Requirements
-
-- Node 20 or later (developed on Node 25)
-- [pnpm](https://pnpm.io) 11 (`npm install -g pnpm`)
-- Google Chrome 116 or later
-
-## Quick start (development)
+You need [Node](https://nodejs.org) 20 or later, [pnpm](https://pnpm.io) 11
+(`npm install -g pnpm`) and Chrome 116 or later.
 
 ```powershell
 pnpm install
@@ -55,147 +43,52 @@ pnpm data:selectors
 pnpm build
 ```
 
-Then load it in Chrome:
+`pnpm data:selectors` builds the function database. It takes about 10 minutes the first time
+and downloads about 2.6 GB. You can skip it to try the app; the wallet then recognises far fewer
+functions.
+
+Then in Chrome:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose `apps/extension/dist`.
-3. After each rebuild, click the reload icon on the extension card, and reload any open dapp tabs.
+3. After each rebuild, click the reload icon on the extension card, then refresh any open dapp
+   tabs.
 
-`pnpm dev` rebuilds on every change (unminified, with inline source maps).
+`pnpm dev` rebuilds on every change.
 
-To try it with a dapp, open <https://remix.ethereum.org>, choose **Injected Provider** under "Environment", and pick Anfinia. For a local node such as Anvil, add it under Settings → Networks and RPCs (`http://127.0.0.1:8545` is allowed; other `http://` URLs are not).
-
-## Build the extension for deployment
-
-This produces the zip file you upload to the Chrome Web Store (or give to testers).
-
-### The short version
-
-```powershell
-pnpm install --frozen-lockfile
-```
-
-```powershell
-pnpm data:selectors
-```
-
-```powershell
-pnpm release
-```
-
-`pnpm release` ([scripts/release.mjs](scripts/release.mjs)) does the rest and writes `release/anfinia-<version>.zip`, ready to upload. Run `pnpm data:selectors` first (it is slow and only needed once; see below). Before each release, bump the version (step 2 below).
-
-What `pnpm release` does, in order:
-
-1. Checks that the selector database exists, and fails if it does not (pass `--allow-missing-data` to build without it).
-2. Reads the version from `apps/extension/public/manifest.json` and warns if the `package.json` versions differ or the EIP-6963 id is still the placeholder.
-3. Runs typecheck, lint and the tests, and stops on the first failure (pass `--skip-checks` to skip them).
-4. Builds the production extension.
-5. Verifies the build: all required files and icons exist, no source maps, no inline scripts, and the version matches.
-6. Writes the zip, with `manifest.json` at the top level. It needs no zip tool, works the same on Windows, macOS and Linux, and is reproducible: the same files always give the same zip and the same SHA-256, which it prints.
-
-### Step by step
-
-#### 1. Start from a clean checkout
-
-```powershell
-git status
-```
-
-It should be clean, on the commit you mean to release.
-
-```powershell
-pnpm install --frozen-lockfile
-```
-
-`--frozen-lockfile` fails if `pnpm-lock.yaml` and the package files disagree, so you build exactly what was tested.
-
-#### 2. Set the version
-
-Chrome requires a higher version number than the one already published. Edit `version` in [apps/extension/public/manifest.json](apps/extension/public/manifest.json) (this is the one Chrome reads). For consistency, bump `version` in the root `package.json` and `apps/extension/package.json` too.
-
-#### 3. Build the offline selector database
-
-The function-selector database is not committed (it is about 11 MB and generated). Without it the wallet still works, but decodes only its small built-in set of functions and guesses far fewer function names, so **do not ship without it**.
-
-```powershell
-pnpm data:selectors
-```
-
-The first run takes about 10 minutes and downloads about 2.6 GB (it reads only the columns it needs from Sourcify's export). Later runs take about a minute. Afterwards these files exist:
-
-- `apps/extension/public/data/selectors.bin.gz`
-- `apps/extension/public/data/selectors.meta.json`
-
-The chain and token snapshots are committed and need no step. To refresh them first, run `pnpm data:chains` and `pnpm data:tokens`.
-
-#### 4. Optional: check the real chains
-
-Check every built-in RPC, default token and known contract against the live chains before a release:
-
-```powershell
-$env:LIVE='1'; pnpm test networks.live contracts.live
-```
-
-#### 5. Build and package
-
-```powershell
-pnpm release
-```
-
-The production build is minified, has no source maps and no inline scripts (the extension's content security policy forbids them). `apps/extension/dist/` contains:
-
-```
-dist/
-├── manifest.json        extension manifest
-├── background.js        service worker
-├── inpage.js            provider injected into web pages
-├── content.js           bridge between pages and the background
-├── popup.html           toolbar popup
-├── approval.html        dapp approval window
-├── assets/              bundled JS and CSS
-├── icons/               16, 32, 48, 128 px icons
-└── data/                selectors.bin.gz + selectors.meta.json
-```
-
-The zip holds exactly these files. To build without packaging, run `pnpm build`.
-
-#### 6. Test the production build
-
-Load `apps/extension/dist` in Chrome (steps under Quick start) and check, on a testnet:
-
-- create a wallet, lock and unlock it;
-- receive test funds and send some;
-- connect to a dapp (for example Remix), switch networks, sign a message and a transaction;
-- Settings shows "Offline database: … known functions", not "not installed".
-
-## Offline data
-
-The wallet decodes transactions without network lookups. Its datasets are built by scripts that download public sources. How each dataset was obtained is in [data/README.md](data/README.md); sources and licenses are in [data/LICENSES.md](data/LICENSES.md).
-
-| Command               | Output                                                              | Time                            |
-| --------------------- | ------------------------------------------------------------------- | ------------------------------- |
-| `pnpm data:chains`    | `packages/networks/src/data/chains.json` (committed)                | seconds                         |
-| `pnpm data:tokens`    | `packages/networks/src/data/tokens.json` (committed)                | seconds                         |
-| `pnpm data:selectors` | `apps/extension/public/data/selectors.bin.gz` (git-ignored, ~11 MB) | ~10 min first run, ~1 min after |
-
-`pnpm data:all` runs all three. `data:selectors` caches usage counts in `data/raw/` (git-ignored), so later runs only redo the fast second phase. Options:
-
-- `--min-count=N`: keep functions used by at least N verified contracts. The default is 10, which gives 724k selectors, 11 MB gzipped and about 25 MB in memory. 5 gives 1.3M selectors and 21 MB; 2 gives 2.7M and 43 MB.
-- `--max-per-selector=N`: the default is 3.
-- `--refresh`: rebuild the usage cache.
-- `--limit=N`: a trial run on the first N files.
+**Try it with a dapp:** open <https://remix.ethereum.org>, choose **Injected Provider** under
+"Environment", and pick Anfinia. For a local node such as Anvil, add it under Settings →
+Networks and RPCs (`http://127.0.0.1:8545` is allowed; other `http://` addresses are not).
 
 ## Commands
 
-| Command                           | What it does                                                        |
-| --------------------------------- | ------------------------------------------------------------------- |
-| `pnpm install`                    | install all workspace dependencies                                  |
-| `pnpm build`                      | build the extension into `apps/extension/dist`                      |
-| `pnpm dev`                        | rebuild `dist` on every change                                      |
-| `pnpm test`                       | unit tests                                                          |
-| `pnpm typecheck`                  | TypeScript checks for every package                                 |
-| `pnpm lint`                       | ESLint                                                              |
-| `pnpm format`                     | Prettier (write)                                                    |
-| `pnpm data:all`                   | rebuild chains, tokens and selector database                        |
-| `$env:LIVE='1'; pnpm test <name>` | opt-in tests that hit real RPCs (`networks.live`, `contracts.live`) |
+| Command          | What it does                                   |
+| ---------------- | ---------------------------------------------- |
+| `pnpm build`     | Build the extension into `apps/extension/dist` |
+| `pnpm dev`       | Rebuild on every change                        |
+| `pnpm test`      | Run the tests                                  |
+| `pnpm typecheck` | TypeScript checks                              |
+| `pnpm lint`      | ESLint                                         |
+| `pnpm format`    | Format with Prettier                           |
+| `pnpm data:all`  | Rebuild the chain, token and function data     |
+| `pnpm release`   | Check, build and zip for the Chrome Web Store  |
+
+## Project layout
+
+```
+apps/extension/     the Chrome extension (Vite, React, Tailwind)
+packages/vault/     keys, encryption and the keyring
+packages/networks/  networks, RPCs and tokens
+packages/decoder/   turns transactions and signatures into plain language
+scripts/            build, release and data scripts
+data/               how the bundled data was made, and its licences
+```
+
+## More
+
+- [Dev.md](Dev.md): how everything works, part by part.
+- [RELEASING.md](RELEASING.md): building and publishing a release.
+- [data/README.md](data/README.md) and [data/LICENSES.md](data/LICENSES.md): the bundled data,
+  its sources and licences. Function data comes from [Sourcify](https://sourcify.dev).
+- [PRIVACY.md](PRIVACY.md): what the wallet stores and sends.
+- [plan.md](plan.md): the original plan.

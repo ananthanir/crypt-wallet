@@ -137,7 +137,9 @@ crypt-wallet/
 │   └── data/                      Builds the offline datasets (selectors, chains, tokens)
 ├── data/                          Dataset docs; raw/ holds git-ignored download caches
 ├── plan.md                        Original plan and decisions
-├── README.md                      Short overview and commands
+├── README.md                      Short overview, setup and commands
+├── RELEASING.md                   Building and publishing a release
+├── PRIVACY.md                     Privacy policy (linked from the store listing)
 └── Dev.md                         This file
 ```
 
@@ -791,8 +793,10 @@ functions or unused; 3,827,434 below 10 uses; **724,133 selectors / 724,208 sign
 9.1). A wrong entry in the file can't produce a wrong decoding; at worst nothing is decoded,
 and anything from the database is labelled "Guessed".
 
-**License.** Sourcify's code is MIT, but the dataset's terms aren't stated. Confirm with
-Sourcify before publishing the extension (see [data/LICENSES.md](data/LICENSES.md)).
+**License.** Sourcify's code is MIT; the dataset has no formal licence yet. A Sourcify member
+wrote on [issue #2981](https://github.com/argotorg/sourcify/issues/2981) that they won't restrict it and that crediting Sourcify is
+enough for now, so Settings → Transaction decoding credits them (see
+[data/LICENSES.md](data/LICENSES.md)).
 
 ### 13.2 Chains (ethereum-lists/chains, MIT)
 
@@ -918,8 +922,8 @@ pnpm data:selectors --min-count=5
 ## 18. Known limits and open items
 
 - Before publishing: replace the EIP-6963 `rdns` placeholder (`WALLET_RDNS` in
-  `src/inpage/provider.ts`) with a reversed domain you control, and confirm Sourcify's data
-  license.
+  `src/inpage/provider.ts`) with a reversed domain you control, and re-check Sourcify's data
+  terms (informal permission only, see 13.1).
 - Not yet tested end to end in real Chrome with Remix and Sepolia.
 - No hardware wallets, no Solana or other non-EVM chains, no swaps or price data.
 - Replaced or dropped transactions, nonce conflicts and fee spikes aren't handled specially;

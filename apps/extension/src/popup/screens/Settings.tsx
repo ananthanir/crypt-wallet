@@ -121,6 +121,20 @@ function Decoding() {
               ? `Offline database: ${s.selectors.toLocaleString('en-US')} known functions${s.generatedAt ? `, built ${s.generatedAt.slice(0, 10)}` : ''}.`
               : `Offline database not installed: using ${s.selectors} built-in functions. Run "pnpm data:selectors" and rebuild.`}
         </p>
+        {s?.source === 'database' && (
+          <p className="text-sm text-muted">
+            Function data from{' '}
+            <a
+              href="https://sourcify.dev"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-fg underline underline-offset-2"
+            >
+              Sourcify
+            </a>
+            .
+          </p>
+        )}
       </div>
       <CheckBox
         checked={state.prefs.onlineLookup}

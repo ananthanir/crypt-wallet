@@ -12,6 +12,14 @@ the scripts in [`scripts/data/`](../scripts/data). Licenses and open questions a
 
 `pnpm data:all` runs all three.
 
+Options for `pnpm data:selectors`:
+
+- `--min-count=N`: keep functions used by at least N verified contracts (default 10; see the
+  sizes below).
+- `--max-per-selector=N`: most names kept per function ID (default 3).
+- `--refresh`: rebuild the usage cache in `raw/`.
+- `--limit=N`: a trial run on the first N files.
+
 ## What is in this folder
 
 | Path                | Kept in git | What it is                                                                                      |
