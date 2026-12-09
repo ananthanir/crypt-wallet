@@ -20,7 +20,7 @@ import {
   type DecodedParam,
   type DecodeResult,
   type Warning,
-} from '@ananth-wallet/decoder';
+} from '@anfinia/decoder';
 import { network as getNetwork } from './network-registry';
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 import { publicActionsL2 } from 'viem/op-stack';

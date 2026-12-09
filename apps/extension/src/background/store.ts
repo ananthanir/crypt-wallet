@@ -2,8 +2,8 @@
  * Persistent storage (chrome.storage.local) and memory-only session storage (chrome.storage.session).
  * Nothing secret is written to local storage except the encrypted vault.
  */
-import { DEFAULT_CHAIN_ID, type Token } from '@ananth-wallet/networks';
-import type { EncryptedVault } from '@ananth-wallet/vault';
+import { DEFAULT_CHAIN_ID, type Token } from '@anfinia/networks';
+import type { EncryptedVault } from '@anfinia/vault';
 import type { Address } from 'viem';
 import type { Prefs, TxRecord } from '../shared/messages';
 import { serialized } from './serial';

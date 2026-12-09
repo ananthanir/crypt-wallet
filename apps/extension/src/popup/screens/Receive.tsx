@@ -1,4 +1,4 @@
-import { explorerLink } from '@ananth-wallet/networks/links';
+import { explorerLink } from '@anfinia/networks/links';
 import { useNetwork } from '../../shared/networks-context';
 import { Banner, CopyAndExplore, FullAddress, QrCode, Screen } from '../ui';
 import { useWallet } from '../wallet';

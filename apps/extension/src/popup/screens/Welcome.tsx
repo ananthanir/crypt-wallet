@@ -26,7 +26,7 @@ export function Welcome({
 
       <main className="relative z-10 flex flex-1 flex-col items-center justify-start gap-12 pt-[9vh]">
         <h1 className="text-center text-6xl font-black leading-[0.92] tracking-tight text-brand">
-          Ananth
+          Anfinia
           <br />
           Wallet
         </h1>

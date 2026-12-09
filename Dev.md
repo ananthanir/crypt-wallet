@@ -1,6 +1,6 @@
-# ananth-wallet: developer guide
+# Anfinia: developer guide
 
-This guide explains how ananth-wallet is built, piece by piece: what each part does, why it
+This guide explains how Anfinia is built, piece by piece: what each part does, why it
 was chosen, every library it uses, and how its offline data (especially the function-selector
 database) was produced. Read it top to bottom once, then use the headings as a reference.
 
@@ -236,7 +236,7 @@ What happens (see `apps/extension/scripts/build.mjs`):
 ### 5.7 Try it with a dapp
 
 Open https://remix.ethereum.org, choose **Injected Provider** under "Environment" and pick
-ananth-wallet. Use testnets or a local node (Anvil, Hardhat) and test accounts only.
+Anfinia. Use testnets or a local node (Anvil, Hardhat) and test accounts only.
 
 For a local node: Settings → Networks and RPCs → Add a network, with RPC `http://127.0.0.1:8545`
 and its chain ID. `http://` is allowed only for localhost.
@@ -344,7 +344,7 @@ What is stored in `chrome.storage.local` under `vault`:
 
 ```json
 {
-  "format": "ananth-wallet-vault",
+  "format": "anfinia-vault",
   "version": 1,
   "kdf": { "name": "scrypt", "N": 131072, "r": 8, "p": 1, "dkLen": 32, "salt": "<base64>" },
   "cipher": "aes-256-gcm",
@@ -424,7 +424,7 @@ does not.
 - `listedToken(chainId, address)`: symbol and decimals of common tokens on Ethereum (and some
   on Arbitrum), saving an RPC call. Being listed is **not** a mark of trust.
 
-Both are exported as separate entry points (`@ananth-wallet/networks/known-chains`,
+Both are exported as separate entry points (`@anfinia/networks/known-chains`,
 `/listed-tokens`) so the large JSON is only bundled where it is used.
 
 ---
@@ -602,10 +602,10 @@ requests not from frame 0, so embedded iframes can't use the wallet.
 
 - EIP-1193 `request`, `on`/`once`/`removeListener`/`off`, `isConnected`, legacy `enable`.
 - Emits `connect`, `chainChanged`, `accountsChanged`, `disconnect`.
-- Frozen object, `isAnanthWallet: true`.
+- Frozen object, `isAnfinia: true`.
 - **EIP-6963:** announces `{ uuid, name, icon, rdns }` with the provider on load and on every
   `eip6963:requestProvider`. This is how Remix and other modern dapps list several wallets.
-  (The `rdns` `io.github.ananth-wallet` is a placeholder; replace it with a domain you own.)
+  (The `rdns` `io.github.anfinia` is a placeholder; replace it with a domain you own.)
 - **`window.ethereum`:** set only if no other wallet set it first, and configurable, so this
   wallet never breaks another one.
 
@@ -619,7 +619,7 @@ requests not from frame 0, so embedded iframes can't use the wallet.
   to another site).
 - **Reloading or updating the extension** leaves the old content script in open tabs, cut off:
   `chrome.runtime.id` is gone and `sendMessage` throws "Extension context invalidated" at once.
-  The bridge then answers every request with error 4900, "ananth-wallet was updated or reloaded.
+  The bridge then answers every request with error 4900, "Anfinia was updated or reloaded.
   Refresh this page to reconnect.", and sends the page one `disconnect` event. Chrome only
   injects the new scripts when the page is reloaded.
 
@@ -882,9 +882,9 @@ keys exist briefly as JavaScript strings while signing.
   (`0x202e`), never as literal characters.
 - **Amounts** are `bigint` in the background and decimal strings across messages.
 - **Pages import narrow entry points.** The popup and approval window use the small subpaths,
-  never a package root: `@ananth-wallet/vault/ui` (phrase rules, password length),
-  `@ananth-wallet/networks/links` (explorer links) and `/tokens`, and
-  `@ananth-wallet/decoder/format`. A package root pulls in the keyring, the chain lists or the
+  never a package root: `@anfinia/vault/ui` (phrase rules, password length),
+  `@anfinia/networks/links` (explorer links) and `/tokens`, and
+  `@anfinia/decoder/format`. A package root pulls in the keyring, the chain lists or the
   whole decoder. Importing it from a page roughly doubles that page's bundle (popup 345 KB
   instead of 556 KB). Types can come from anywhere with `import type`.
 - **Git-ignored:** `node_modules/`, `dist/`, `coverage/`, `data/raw/`, the generated selector

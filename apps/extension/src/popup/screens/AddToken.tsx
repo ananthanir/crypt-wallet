@@ -1,4 +1,4 @@
-import { impersonatedToken, type Token } from '@ananth-wallet/networks/tokens';
+import { impersonatedToken, type Token } from '@anfinia/networks/tokens';
 import { useNetwork } from '../../shared/networks-context';
 import { useState } from 'react';
 import { Banner, Button, Field, FullAddress, Input, Screen } from '../ui';

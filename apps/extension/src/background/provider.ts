@@ -2,11 +2,11 @@
  * EIP-1193 request handling for web pages. Every request arrives from a content script with
  * the page's origin as reported by Chrome (never as claimed by the page).
  */
-import { parseNetworkInput } from '@ananth-wallet/networks';
-import type { Warning } from '@ananth-wallet/decoder';
+import { parseNetworkInput } from '@anfinia/networks';
+import type { Warning } from '@anfinia/decoder';
 import { findNetwork, network as getNetwork, saveCustomNetwork } from './network-registry';
 import { publicClient, verifyRpc } from './rpc';
-import { lookupKnownChain } from '@ananth-wallet/networks/known-chains';
+import { lookupKnownChain } from '@anfinia/networks/known-chains';
 import { hexToNumber, isHex, numberToHex, type Address } from 'viem';
 import { RpcErrors, type RpcRequest, type RpcResponse } from '../shared/provider-protocol';
 import {
@@ -75,9 +75,7 @@ function permissionsFor(origin: string, accounts: Address[]) {
 async function connect(origin: string, alwaysPrompt: boolean): Promise<Address[]> {
   if ((await getStoredVault()) === undefined) {
     fail(
-      RpcErrors.unauthorized(
-        'ananth-wallet is not set up yet. Open the extension to create a wallet.',
-      ),
+      RpcErrors.unauthorized('Anfinia is not set up yet. Open the extension to create a wallet.'),
     );
   }
   if (!alwaysPrompt) {
@@ -101,7 +99,7 @@ async function switchChain(origin: string, chainId: number): Promise<null> {
       ...RpcErrors.unrecognizedChain(numberToHex(chainId)),
       ...(known
         ? {
-            message: `Unrecognized chain ID ${numberToHex(chainId)} (${known.name}): not added to ananth-wallet`,
+            message: `Unrecognized chain ID ${numberToHex(chainId)} (${known.name}): not added to Anfinia`,
           }
         : {}),
     });
@@ -280,7 +278,7 @@ async function dispatch(origin: string, { method, params }: RpcRequest): Promise
       return fail({
         code: 4200,
         message:
-          'eth_sign is disabled in ananth-wallet because it signs data that cannot be shown to you. Use personal_sign or eth_signTypedData_v4.',
+          'eth_sign is disabled in Anfinia because it signs data that cannot be shown to you. Use personal_sign or eth_signTypedData_v4.',
       });
     case 'eth_signTransaction':
     case 'eth_signTypedData':

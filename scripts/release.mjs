@@ -3,7 +3,7 @@
 //   pnpm release [--skip-checks] [--allow-missing-data]
 //
 // Steps: verify the offline data exists → typecheck, lint, test → production build →
-// verify the build output → write release/ananth-wallet-<version>.zip.
+// verify the build output → write release/anfinia-<version>.zip.
 // The version comes from apps/extension/public/manifest.json (the one Chrome reads).
 //
 // The zip is written by this script (no zip tool needed), so it works the same on Windows,
@@ -72,8 +72,8 @@ for (const p of ['package.json', 'apps/extension/package.json']) {
 }
 
 const inpageSrc = await readFile(resolve(EXT, 'src', 'inpage', 'provider.ts'), 'utf8');
-if (inpageSrc.includes("'io.github.ananth-wallet'")) {
-  warn('WALLET_RDNS is still the placeholder "io.github.ananth-wallet" (src/inpage/provider.ts).');
+if (inpageSrc.includes("'io.github.anfinia'")) {
+  warn('WALLET_RDNS is still the placeholder "io.github.anfinia" (src/inpage/provider.ts).');
 }
 
 // --- 2. Checks and build ----------------------------------------------------------------------
@@ -90,7 +90,7 @@ if (args.has('--skip-checks')) {
 }
 
 step('Production build');
-run('pnpm', ['--filter', '@ananth-wallet/extension', 'build']);
+run('pnpm', ['--filter', '@anfinia/extension', 'build']);
 
 // --- 3. Verify the build output ---------------------------------------------------------------
 
@@ -201,7 +201,7 @@ const entries = await Promise.all(
 );
 const zip = buildZip(entries);
 await mkdir(OUT_DIR, { recursive: true });
-const zipPath = resolve(OUT_DIR, `ananth-wallet-${version}.zip`);
+const zipPath = resolve(OUT_DIR, `anfinia-${version}.zip`);
 await writeFile(zipPath, zip);
 
 const size = (await stat(zipPath)).size;

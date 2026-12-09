@@ -13,7 +13,7 @@ import {
   type CustomNetworkDef,
   type Network,
   type NetworkInfo,
-} from '@ananth-wallet/networks';
+} from '@anfinia/networks';
 import { serialized } from './serial';
 
 const KEY_CUSTOM = 'customNetworks';

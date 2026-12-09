@@ -66,7 +66,7 @@ export function App() {
 
   if (error) {
     return frame(
-      <Screen title="ananth-wallet">
+      <Screen title="Anfinia">
         <Banner tone="danger">The wallet background is unavailable: {error}</Banner>
         <Button variant="secondary" onClick={() => void refresh()}>
           Try again

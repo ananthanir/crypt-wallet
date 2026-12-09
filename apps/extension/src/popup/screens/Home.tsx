@@ -1,4 +1,4 @@
-import { impersonatedToken, type Token } from '@ananth-wallet/networks/tokens';
+import { impersonatedToken, type Token } from '@anfinia/networks/tokens';
 import { useNetwork, useNetworks } from '../../shared/networks-context';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatAmount, shortAddress } from '../../shared/format';

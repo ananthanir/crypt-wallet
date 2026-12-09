@@ -30,7 +30,7 @@ export interface BridgeDeps {
 }
 
 const MAX_METHOD_LENGTH = 100;
-const CUT_OFF = 'ananth-wallet was updated or reloaded. Refresh this page to reconnect.';
+const CUT_OFF = 'Anfinia was updated or reloaded. Refresh this page to reconnect.';
 
 export function startBridge({
   win,

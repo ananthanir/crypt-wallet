@@ -2,14 +2,9 @@
  * Lookups the decoder needs (token metadata, labels, contract-or-not), backed by bundled
  * lists first and on-chain reads second. Results are cached for the worker's lifetime.
  */
-import {
-  findKnownContract,
-  isContractCode,
-  type Resolver,
-  type TokenInfo,
-} from '@ananth-wallet/decoder';
-import { impersonatedToken } from '@ananth-wallet/networks';
-import { listedToken } from '@ananth-wallet/networks/listed-tokens';
+import { findKnownContract, isContractCode, type Resolver, type TokenInfo } from '@anfinia/decoder';
+import { impersonatedToken } from '@anfinia/networks';
+import { listedToken } from '@anfinia/networks/listed-tokens';
 import { erc20Abi, getAddress, parseAbi, type Address } from 'viem';
 import { multicallCompat, publicClient } from './rpc';
 import { cleanLabel, tokensFor } from './tokens';

@@ -1,6 +1,6 @@
 import { useNetwork } from '../shared/networks-context';
-import type { DecodedCall } from '@ananth-wallet/decoder';
-import { revealHidden } from '@ananth-wallet/decoder/format';
+import type { DecodedCall } from '@anfinia/decoder';
+import { revealHidden } from '@anfinia/decoder/format';
 import { formatUnits } from 'viem';
 import { formatAmount } from '../shared/format';
 import type { ApprovalView } from '../shared/messages';

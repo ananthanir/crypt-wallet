@@ -1,4 +1,4 @@
-import { MULTICALL3_ADDRESS } from '@ananth-wallet/networks';
+import { MULTICALL3_ADDRESS } from '@anfinia/networks';
 import {
   createPublicClient,
   fallback,

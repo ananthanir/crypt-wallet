@@ -3,7 +3,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeMnemonic,
   unknownWords,
-} from '@ananth-wallet/vault/ui';
+} from '@anfinia/vault/ui';
 import { useState } from 'react';
 import { Banner, Button, CheckBox, Field, PasswordInput, Screen, TextArea } from '../ui';
 import { useAction } from '../wallet';
@@ -33,7 +33,7 @@ export function Unlock({
     >
       <Screen
         title="Welcome back"
-        subtitle="Unlock Ananth Wallet on this device."
+        subtitle="Unlock Anfinia on this device."
         footer={
           <Button type="submit" className="flex-1" disabled={!pw || busy}>
             {busy ? 'Unlocking…' : 'Unlock'}

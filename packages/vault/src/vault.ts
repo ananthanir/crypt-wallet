@@ -14,14 +14,16 @@ import { CorruptVaultError, InvalidPasswordError, WeakPasswordError } from './er
 import { MAX_ACCOUNTS } from './hd.js';
 import { assertValidMnemonic } from './mnemonic.js';
 
-export const VAULT_FORMAT = 'ananth-wallet-vault';
+export const VAULT_FORMAT = 'anfinia-vault';
+/** The tag on vaults saved before the wallet was renamed. Read, never written. */
+const LEGACY_VAULT_FORMAT = 'ananth-wallet-vault';
 export const VAULT_VERSION = 1;
 export { MIN_PASSWORD_LENGTH } from './ui.js';
 import { MIN_PASSWORD_LENGTH } from './ui.js';
 
 /** What is persisted to chrome.storage.local. Contains no secrets in the clear. */
 export interface EncryptedVault {
-  format: typeof VAULT_FORMAT;
+  format: typeof VAULT_FORMAT | typeof LEGACY_VAULT_FORMAT;
   version: typeof VAULT_VERSION;
   kdf: ScryptParams;
   cipher: 'aes-256-gcm';
@@ -63,7 +65,8 @@ function headerAad(v: Pick<EncryptedVault, 'format' | 'version' | 'kdf' | 'ciphe
 export function parseVault(value: unknown): EncryptedVault {
   const v = value as Partial<EncryptedVault> | null;
   if (!v || typeof v !== 'object') throw new CorruptVaultError('Vault is missing');
-  if (v.format !== VAULT_FORMAT) throw new CorruptVaultError('Not an ananth-wallet vault');
+  if (v.format !== VAULT_FORMAT && v.format !== LEGACY_VAULT_FORMAT)
+    throw new CorruptVaultError('Not an Anfinia vault');
   if (v.version !== VAULT_VERSION) throw new CorruptVaultError(`Unsupported vault version`);
   if (v.cipher !== 'aes-256-gcm') throw new CorruptVaultError('Unsupported cipher');
   if (!v.kdf || typeof v.kdf !== 'object') throw new CorruptVaultError('Missing KDF params');

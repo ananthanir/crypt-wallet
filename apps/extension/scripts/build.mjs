@@ -46,7 +46,7 @@ for (const name of ['inpage', 'content']) {
       lib: {
         entry: resolve(root, `src/${name}/index.ts`),
         formats: ['iife'],
-        name: `ananthWallet_${name}`,
+        name: `anfinia_${name}`,
         fileName: () => `${name}.js`,
       },
     },

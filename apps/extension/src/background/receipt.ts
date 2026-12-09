@@ -2,7 +2,7 @@
  * What the chain says about one of the wallet's transactions, for the activity details
  * screen: whether it worked, what it cost, and which tokens moved (from its event logs).
  */
-import { formatAmount, shortAddress, type Resolver } from '@ananth-wallet/decoder';
+import { formatAmount, shortAddress, type Resolver } from '@anfinia/decoder';
 import {
   getAddress,
   toEventSelector,

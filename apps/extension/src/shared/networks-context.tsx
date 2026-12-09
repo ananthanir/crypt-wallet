@@ -1,5 +1,5 @@
 /** Networks (built-in + custom) for UI pages, taken from the background's WalletState. */
-import type { NetworkInfo } from '@ananth-wallet/networks';
+import type { NetworkInfo } from '@anfinia/networks';
 import { createContext, useContext } from 'react';
 
 const Ctx = createContext<NetworkInfo[]>([]);

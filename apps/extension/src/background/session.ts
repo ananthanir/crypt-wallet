@@ -6,7 +6,7 @@
  * (memory-only, cleared when the browser closes, not readable by content scripts) and the
  * keyring is rebuilt from it on demand. Locking clears it.
  */
-import { InvalidPasswordError, Keyring, KeyringLockedError } from '@ananth-wallet/vault';
+import { InvalidPasswordError, Keyring, KeyringLockedError } from '@anfinia/vault';
 import { clearSessionKey, getPrefs, getSessionKey, getStoredVault, setSessionKey } from './store';
 
 const AUTOLOCK_ALARM = 'autolock';

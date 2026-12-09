@@ -1,4 +1,4 @@
-# ananth-wallet — Project Plan
+# Anfinia — Project Plan
 
 A MetaMask-style EVM browser extension (Chrome, Manifest V3) with two goals that differ from the usual wallet:
 
@@ -9,7 +9,7 @@ A MetaMask-style EVM browser extension (Chrome, Manifest V3) with two goals that
 
 | Topic    | Decision                                                                       |
 | -------- | ------------------------------------------------------------------------------ |
-| Name     | `ananth-wallet`                                                                |
+| Name     | `Anfinia`                                                                      |
 | Platform | Chrome extension, Manifest V3 (Firefox later)                                  |
 | Chains   | EVM only. Mainnet by default; known networks and testnets available via config |
 | Stack    | TypeScript, React, viem, Vite, Tailwind                                        |
@@ -34,7 +34,7 @@ Out of scope for v1: hardware wallets, swaps, NFTs UI, non-EVM chains, mobile, F
 ## 1. Architecture
 
 ```
-ananth-wallet/
+anfinia/
   apps/extension/
     manifest.json
     src/
@@ -85,7 +85,7 @@ Read-only methods (`eth_call`, `eth_getBalance`, `eth_blockNumber`...) are proxi
 ## 3. dapp connection
 
 - **EIP-1193** provider: `request`, `on`, `removeListener`; events `accountsChanged`, `chainChanged`, `connect`, `disconnect`.
-- **EIP-6963** discovery: respond to `eip6963:requestProvider` with an `eip6963:announceProvider` event (name `ananth-wallet`, icon, rdns). This is how Remix and other modern dapps find the wallet.
+- **EIP-6963** discovery: respond to `eip6963:requestProvider` with an `eip6963:announceProvider` event (name `Anfinia`, icon, rdns). This is how Remix and other modern dapps find the wallet.
 - Also set `window.ethereum` for older dapps, without clobbering another wallet already present.
 - Supported methods v1: `eth_requestAccounts`, `eth_accounts`, `eth_chainId`, `net_version`, `eth_sendTransaction`, `personal_sign`, `eth_signTypedData_v4`, `wallet_switchEthereumChain`, `wallet_addEthereumChain`, plus read-only proxies.
 - Per-origin permissions with a connected-sites list and revoke.

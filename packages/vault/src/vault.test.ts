@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recoverMessageAddress } from 'viem';
 import {
+  VAULT_FORMAT,
   CorruptVaultError,
   generateMnemonic,
   InvalidMnemonicError,
@@ -181,6 +182,37 @@ describe('vault security', () => {
     const { vault } = await Keyring.create(PASSWORD, TEST_MNEMONIC, FAST);
     expect(await revealMnemonic(vault, PASSWORD)).toBe(TEST_MNEMONIC);
     await expect(revealMnemonic(vault, 'wrong password!')).rejects.toThrow(InvalidPasswordError);
+  });
+});
+
+describe('vaults saved before the rename', () => {
+  // Written by the code as it was when the wallet was called ananth-wallet (public test phrase).
+  const saved = {
+    format: 'ananth-wallet-vault',
+    version: 1,
+    kdf: {
+      name: 'scrypt',
+      N: 1024,
+      r: 8,
+      p: 1,
+      dkLen: 32,
+      salt: 'JbLjaZthnxmEMIYO5wXE+/0UMZI5BCC+ARUXKFHIEhY=',
+    },
+    cipher: 'aes-256-gcm',
+    ciphertext: {
+      iv: 'sjH3OK7mYimEX/6Y',
+      data: '2ewRj7hjiD7jk3SUbqlFJyvITkcid/jewPmFwxr5UEXrQ8F2RkVkSFMLMNUAoQGyljtwuzh0Z9AOgl66fNrAeAiAzzwS9W9x3PB3FOCdxZzGb/wacV7y+J6Pitb17v97HO7Pk5VN2vSo1oPIt1m48XJeSfdSZxY=',
+    },
+  };
+
+  it('still open, and are saved with the new tag from then on', async () => {
+    expect(saved.format).toBe('ananth-wallet-vault');
+    const keyring = await Keyring.unlock(saved, PASSWORD);
+    expect(keyring.getAccounts()[0]!.address).toBe(ANVIL_0);
+
+    const { vault } = await keyring.addAccount();
+    expect(vault.format).toBe(VAULT_FORMAT);
+    expect((await Keyring.unlock(vault, PASSWORD)).getAccounts()).toHaveLength(2);
   });
 });
 

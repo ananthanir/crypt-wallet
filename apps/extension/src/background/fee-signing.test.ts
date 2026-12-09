@@ -3,7 +3,7 @@
  * decode the signed bytes that would have been broadcast. The RPC and extension storage are
  * stand-ins; the signing is real, with the public Anvil test wallet.
  */
-import { Keyring } from '@ananth-wallet/vault';
+import { Keyring } from '@anfinia/vault';
 import {
   encodeFunctionData,
   erc20Abi,

@@ -1,4 +1,4 @@
-import type { Resolver } from '@ananth-wallet/decoder';
+import type { Resolver } from '@anfinia/decoder';
 import { encodeAbiParameters, pad, toEventSelector, toHex, type Address, type Hex } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTxDetails, transfersFromLogs } from './receipt';

@@ -2,7 +2,7 @@
  * Exporting a recovery phrase: one line with the words separated by single spaces (what
  * wallets accept when you import), and the same line inside a small JSON file.
  */
-export const PHRASE_FILE_NAME = 'aw-recovery-phrase.json';
+export const PHRASE_FILE_NAME = 'anfinia-recovery-phrase.json';
 
 /** "word1 word2 … word12": single spaces, no line breaks. */
 export function phraseLine(mnemonic: string): string {

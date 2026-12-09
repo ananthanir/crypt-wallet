@@ -47,13 +47,13 @@ importers:
 
   apps/extension:
     dependencies:
-      '@ananth-wallet/decoder':
+      '@anfinia/decoder':
         specifier: workspace:*
         version: link:../../packages/decoder
-      '@ananth-wallet/networks':
+      '@anfinia/networks':
         specifier: workspace:*
         version: link:../../packages/networks
-      '@ananth-wallet/vault':
+      '@anfinia/vault':
         specifier: workspace:*
         version: link:../../packages/vault
       react:

@@ -1,5 +1,5 @@
 /** One transaction from the activity list, with its receipt from the chain. */
-import { explorerLink } from '@ananth-wallet/networks/links';
+import { explorerLink } from '@anfinia/networks/links';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Address } from 'viem';
 import { formatAmount, shortAddress } from '../../shared/format';

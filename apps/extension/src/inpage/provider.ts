@@ -15,18 +15,18 @@ import {
 } from '../shared/provider-protocol';
 import { WALLET_ICON } from './wallet-icon';
 
-export const WALLET_NAME = 'ananth-wallet';
+export const WALLET_NAME = 'Anfinia';
 /**
  * EIP-6963 reverse-DNS id. Should be a domain you control; replace before publishing.
  * Dapps use it to remember which wallet the user picked.
  */
-export const WALLET_RDNS = 'io.github.ananth-wallet';
+export const WALLET_RDNS = 'io.github.anfinia';
 export { WALLET_ICON };
 
 type Listener = (...args: unknown[]) => void;
 
 export interface Eip1193Provider {
-  readonly isAnanthWallet: true;
+  readonly isAnfinia: true;
   request(args: { method: string; params?: unknown }): Promise<unknown>;
   on(event: string, listener: Listener): Eip1193Provider;
   once(event: string, listener: Listener): Eip1193Provider;
@@ -121,7 +121,7 @@ export function createProvider(win: Win): Eip1193Provider {
   };
 
   const provider: Eip1193Provider = {
-    isAnanthWallet: true,
+    isAnfinia: true,
 
     async request(args) {
       if (!args || typeof args !== 'object' || typeof args.method !== 'string' || !args.method) {

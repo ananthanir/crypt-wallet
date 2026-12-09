@@ -31,7 +31,7 @@ export function AppFrame({
     <div className="flex h-full flex-col bg-bg">
       <header className="flex shrink-0 items-center justify-between px-8 py-5">
         <span className="text-base font-black leading-[0.9] tracking-tight text-brand">
-          Ananth
+          Anfinia
           <br />
           Wallet
         </span>

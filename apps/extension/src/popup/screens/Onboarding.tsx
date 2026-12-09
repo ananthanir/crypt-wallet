@@ -3,7 +3,7 @@ import {
   MIN_PASSWORD_LENGTH,
   normalizeMnemonic,
   unknownWords,
-} from '@ananth-wallet/vault/ui';
+} from '@anfinia/vault/ui';
 import { useMemo, useState, type FormEvent } from 'react';
 import { call, type ThemePref, type WalletState } from '../../shared/messages';
 import { Welcome } from './Welcome';
@@ -126,7 +126,7 @@ function PasswordStep({
     <form className="contents" onSubmit={submit}>
       <Screen
         title="Create a password"
-        subtitle="Unlocks Ananth Wallet on this device only."
+        subtitle="Unlocks Anfinia on this device only."
         onBack={onBack}
         footer={
           <Button type="submit" className="flex-1" disabled={!valid || busy}>
@@ -188,7 +188,7 @@ function ShowPhrase({
     >
       <Banner tone="warning">
         Write these 12 words down on paper, in order, and keep them offline. Anyone with them can
-        take your funds. ananth-wallet will never ask for them.
+        take your funds. Anfinia will never ask for them.
       </Banner>
       {revealed ? (
         <>

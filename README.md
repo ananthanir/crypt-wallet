@@ -1,4 +1,4 @@
-# ananth-wallet
+# Anfinia
 
 A calm, MetaMask-style wallet for Chrome (Manifest V3) that explains every transaction in plain language.
 
@@ -63,7 +63,7 @@ Then load it in Chrome:
 
 `pnpm dev` rebuilds on every change (unminified, with inline source maps).
 
-To try it with a dapp, open <https://remix.ethereum.org>, choose **Injected Provider** under "Environment", and pick ananth-wallet. For a local node such as Anvil, add it under Settings → Networks and RPCs (`http://127.0.0.1:8545` is allowed; other `http://` URLs are not).
+To try it with a dapp, open <https://remix.ethereum.org>, choose **Injected Provider** under "Environment", and pick Anfinia. For a local node such as Anvil, add it under Settings → Networks and RPCs (`http://127.0.0.1:8545` is allowed; other `http://` URLs are not).
 
 ## Build the extension for deployment
 
@@ -83,7 +83,7 @@ pnpm data:selectors
 pnpm release
 ```
 
-`pnpm release` ([scripts/release.mjs](scripts/release.mjs)) does the rest and writes `release/ananth-wallet-<version>.zip`, ready to upload. Run `pnpm data:selectors` first (it is slow and only needed once; see below). Before each release, bump the version (step 2 below).
+`pnpm release` ([scripts/release.mjs](scripts/release.mjs)) does the rest and writes `release/anfinia-<version>.zip`, ready to upload. Run `pnpm data:selectors` first (it is slow and only needed once; see below). Before each release, bump the version (step 2 below).
 
 What `pnpm release` does, in order:
 

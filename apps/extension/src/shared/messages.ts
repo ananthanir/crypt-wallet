@@ -11,9 +11,9 @@ import type {
   DecodeResult,
   SiweMessage,
   Warning as DecoderWarning,
-} from '@ananth-wallet/decoder';
+} from '@anfinia/decoder';
 import type { Address, Hex } from 'viem';
-import type { NetworkInfo, Token } from '@ananth-wallet/networks';
+import type { NetworkInfo, Token } from '@anfinia/networks';
 
 export type MotionPref = 'minimal' | 'off';
 

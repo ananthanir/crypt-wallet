@@ -10,10 +10,10 @@
  * Kept dependency-free: inpage.js is injected into every page, so it must stay tiny.
  */
 
-export const PAGE_TO_CONTENT = 'ananth-wallet:to-content';
-export const CONTENT_TO_PAGE = 'ananth-wallet:to-page';
-export const PROVIDER_CHANNEL = 'ananth-wallet:provider';
-export const EVENT_CHANNEL = 'ananth-wallet:event';
+export const PAGE_TO_CONTENT = 'anfinia:to-content';
+export const CONTENT_TO_PAGE = 'anfinia:to-page';
+export const PROVIDER_CHANNEL = 'anfinia:provider';
+export const EVENT_CHANNEL = 'anfinia:event';
 
 export interface RpcRequest {
   method: string;
@@ -69,7 +69,7 @@ export const RpcErrors = {
   }),
   unsupported: (method: string) => ({
     code: 4200,
-    message: `ananth-wallet does not support ${method} yet`,
+    message: `Anfinia does not support ${method} yet`,
   }),
   disconnected: (m = 'Wallet is unavailable. Please try again.') => ({ code: 4900, message: m }),
   unrecognizedChain: (chainId: string) => ({

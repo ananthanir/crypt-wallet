@@ -1,4 +1,4 @@
-import { cleanName, defaultTokens, type Token } from '@ananth-wallet/networks';
+import { cleanName, defaultTokens, type Token } from '@anfinia/networks';
 import { erc20Abi, getAddress, isAddress, type Address } from 'viem';
 import type { Balances } from '../shared/messages';
 import { multicallCompat, publicClient } from './rpc';

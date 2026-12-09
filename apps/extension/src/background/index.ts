@@ -4,8 +4,8 @@ import {
   NetworkInputError,
   parseNetworkInput,
   parseRpcUrl,
-} from '@ananth-wallet/networks';
-import { hasSelectorDb, selectorCount } from '@ananth-wallet/decoder';
+} from '@anfinia/networks';
+import { hasSelectorDb, selectorCount } from '@anfinia/decoder';
 import {
   findNetwork,
   isBuiltin,
@@ -20,13 +20,7 @@ import { readChainId, verifyRpc } from './rpc';
 import { isOwnExtensionPage } from './sender';
 import { serialized } from './serial';
 import { ensureSelectorDb } from './selector-db';
-import {
-  generateMnemonic,
-  Keyring,
-  parseVault,
-  revealMnemonic,
-  VaultError,
-} from '@ananth-wallet/vault';
+import { generateMnemonic, Keyring, parseVault, revealMnemonic, VaultError } from '@anfinia/vault';
 import type { Address } from 'viem';
 import { openExpandedView } from '../shared/expanded';
 import type {

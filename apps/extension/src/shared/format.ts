@@ -3,7 +3,7 @@ import { formatUnits, parseUnits } from 'viem';
 // One formatter for the whole app: the decoder's (same truncating rules).
 // Imported from the decoder's format module alone: the decoder's index brings in every ABI and
 // the signature index, which UI pages don't need.
-export { formatAmount, shortAddress } from '@ananth-wallet/decoder/format';
+export { formatAmount, shortAddress } from '@anfinia/decoder/format';
 
 /** Exact, untruncated decimal string (for "Max" inputs and review screens). */
 export function formatExact(value: bigint, decimals: number): string {

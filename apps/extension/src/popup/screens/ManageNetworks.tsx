@@ -1,5 +1,5 @@
 /** Settings → Networks: add custom networks, use your own RPC for built-ins, remove networks. */
-import type { NetworkInfo } from '@ananth-wallet/networks';
+import type { NetworkInfo } from '@anfinia/networks';
 import { Fragment, useState } from 'react';
 import type { NetworkFormInput } from '../../shared/messages';
 import { useNetworks } from '../../shared/networks-context';

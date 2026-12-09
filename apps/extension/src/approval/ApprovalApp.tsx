@@ -53,7 +53,7 @@ export function ApprovalApp({ onEmpty }: { onEmpty: () => void }) {
 
   if (error) {
     return (
-      <Screen title="ananth-wallet">
+      <Screen title="Anfinia">
         <Banner tone="danger">{error}</Banner>
       </Screen>
     );

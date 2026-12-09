@@ -3,7 +3,7 @@
  * `pnpm data:selectors`) on first use. If it is missing, decoding still works with the
  * starter signature set; it just guesses fewer function names.
  */
-import { loadSelectorDb, setSelectorDb } from '@ananth-wallet/decoder';
+import { loadSelectorDb, setSelectorDb } from '@anfinia/decoder';
 
 let loading: Promise<void> | null = null;
 
